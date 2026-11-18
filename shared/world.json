@@ -11,6 +11,9 @@
   "shotRadius": 0.7,
   "shotCooldownMs": 350,
   "shotDamage": 50,
+  "heavyDamage": 100,
+  "heavyCooldownMs": 800,
+  "heavyShots": 3,
   "maxHealth": 100,
   "scoreToWin": 5,
   "pickupCooldownMs": 12000,
@@ -36,6 +39,7 @@
   ],
   "pickups": [
     { "id": "med-east", "x": 9, "z": 3, "amount": 40, "radius": 1.1 },
-    { "id": "med-west", "x": -9, "z": -3, "amount": 40, "radius": 1.1 }
+    { "id": "med-west", "x": -9, "z": -3, "kind": "medkit", "amount": 40, "radius": 1.1 },
+    { "id": "heavy-south", "x": 0, "z": 11, "kind": "heavy", "radius": 1.1 }
   ]
 }

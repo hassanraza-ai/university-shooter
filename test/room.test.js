@@ -110,6 +110,33 @@ test("first to the winning score resets the match and names the winner", () => {
     assert.equal(finish.players.a.health, 100);
 });
 
+test("a heavy crate drops a full-health player in one shot, then runs out", () => {
+    const room = createRoom(world);
+    room.join("a");
+    room.join("b");
+    const crate = world.pickups.find((pickup) => pickup.kind === "heavy");
+    room.place("a", { x: crate.x, z: crate.z, yaw: 0 });
+    const picked = room.move("a", { x: crate.x, z: crate.z + 0.05, yaw: 0 }, 1000);
+    assert.deepEqual(picked.collected, [crate.id]);
+    assert.equal(picked.state.heavyShots, 3);
+
+    for (let shotNumber = 0; shotNumber < 3; shotNumber += 1) {
+        room.place("a", { x: 0, z: 4, yaw: 0 });
+        room.place("b", { x: 0, z: 0, yaw: 0 });
+        const shot = room.shoot("a", { yaw: 0 }, 2000 + shotNumber * 1000);
+        assert.equal(shot.heavy, true);
+        assert.equal(shot.killed, true);
+        assert.equal(shot.players.a.heavyShots, 2 - shotNumber);
+    }
+
+    room.place("a", { x: 0, z: 4, yaw: 0 });
+    room.place("b", { x: 0, z: 0, yaw: 0 });
+    const plain = room.shoot("a", { yaw: 0 }, 6000);
+    assert.equal(plain.heavy, false);
+    assert.equal(plain.killed, false);
+    assert.equal(plain.players.b.health, 50);
+});
+
 test("a full health player leaves a medkit behind", () => {
     const room = createRoom(world);
     room.join("a");

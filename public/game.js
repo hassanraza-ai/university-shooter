@@ -92,9 +92,13 @@ for (const building of world.buildings) {
 
 const kitMeshes = new Map();
 for (const pickup of world.pickups || []) {
+    const heavyCrate = pickup.kind === "heavy";
     const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.45, 0.45, 0.45),
-        new THREE.MeshLambertMaterial({ color: 0xef5350, emissive: 0x7f1d1d })
+        new THREE.BoxGeometry(heavyCrate ? 0.7 : 0.45, heavyCrate ? 0.7 : 0.45, heavyCrate ? 0.7 : 0.45),
+        new THREE.MeshLambertMaterial({
+            color: heavyCrate ? 0x42a5f5 : 0xef5350,
+            emissive: heavyCrate ? 0x0d47a1 : 0x7f1d1d,
+        })
     );
     mesh.position.set(pickup.x, 0.5, pickup.z);
     scene.add(mesh);
@@ -112,6 +116,8 @@ let ready = false;
 let selfId = null;
 let health = world.maxHealth;
 let score = 0;
+let heavyShots = 0;
+const weaponEl = document.getElementById("weapon");
 let lastSent = 0;
 let lastPacket = null;
 let lastShot = 0;
@@ -150,6 +156,7 @@ function updateHud() {
     healthFill.style.width = `${Math.max(0, Math.min(100, health))}%`;
     healthFill.style.background = health > 50 ? "#66bb6a" : health > 25 ? "#fdd835" : "#ef5350";
     scoreEl.textContent = `Score ${score}`;
+    weaponEl.textContent = heavyShots > 0 ? `Heavy ${heavyShots}` : "Blaster";
     playersEl.textContent = `Players ${remotes.size + 1}`;
     renderBoard();
 }
@@ -163,7 +170,7 @@ function makeLabel(text) {
     texture.colorSpace = THREE.SRGBColorSpace;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
     sprite.position.y = 1.7;
-    sprite.scale.set(2.4, 0.6, 1);
+    sprite.scale.set(1.7, 0.42, 1);
     sprite.userData.context = context;
     sprite.userData.texture = texture;
     setLabel(sprite, text);
@@ -217,6 +224,7 @@ function placeSelf(state, forcePosition) {
     const previousHealth = health;
     health = state.health;
     score = state.score;
+    heavyShots = state.heavyShots || 0;
     const distance = Math.hypot(state.x - player.position.x, state.z - player.position.z);
     if (forcePosition || !ready || distance > 1.25) {
         player.position.set(state.x, world.playerY, state.z);
@@ -278,7 +286,7 @@ function addTracer(shot) {
         new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z),
         end,
     ]);
-    const material = new THREE.LineBasicMaterial({ color: 0xffe082 });
+    const material = new THREE.LineBasicMaterial({ color: shot.heavy ? 0x42a5f5 : 0xffe082 });
     const line = new THREE.Line(geometry, material);
     scene.add(line);
     setTimeout(() => {
@@ -348,7 +356,7 @@ socket.on("shot", (shot) => {
             else upsertRemote(id, state);
         }
     }
-    if (shot.shooterId === socket.id) tone(shot.hitId ? 680 : 420, 0.08, "square", 0.04);
+    if (shot.shooterId === socket.id) tone(shot.heavy ? 180 : (shot.hitId ? 680 : 420), shot.heavy ? 0.14 : 0.08, "square", 0.04);
     if (shot.hitId === socket.id) {
         tone(140, 0.16, "sawtooth", 0.05);
         setStatus(shot.killed ? "Tagged. Back in the courtyard." : "Hit.");
@@ -374,7 +382,8 @@ socket.on("disconnect", () => {
 function fire() {
     if (!ready) return;
     const now = performance.now();
-    if (now - lastShot < world.shotCooldownMs) return;
+    const cooldown = heavyShots > 0 ? world.heavyCooldownMs : world.shotCooldownMs;
+    if (now - lastShot < cooldown) return;
     lastShot = now;
     ensureAudio();
     socket.emit("shoot", { yaw });
@@ -459,8 +468,8 @@ document.addEventListener("mousemove", (event) => {
 document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === renderer.domElement;
     helpEl.textContent = locked
-        ? "Mouse looks. WASD or arrows move. Space or click shoots. Esc frees the mouse."
-        : "Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots.";
+        ? "Mouse looks. WASD or arrows move. Space or click shoots. Esc frees the mouse. Blue box: heavy shot."
+        : "Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots. Red boxes are medkits. The blue box is a heavy shot.";
 });
 
 window.addEventListener("resize", () => {

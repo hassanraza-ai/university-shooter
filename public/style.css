@@ -26,6 +26,7 @@ canvas {
 
 #health { left: 16px; width: 220px; }
 #score { right: 16px; }
+#weapon { position: absolute; top: 42px; right: 16px; font-size: 14px; }
 #players { left: 50%; transform: translateX(-50%); }
 
 #health-track {
@@ -87,9 +88,8 @@ canvas {
 
 #name-gate {
     position: fixed;
-    bottom: 52px;
-    left: 50%;
-    transform: translateX(-50%);
+    top: 64px;
+    left: 16px;
     z-index: 2;
     display: flex;
     gap: 8px;
@@ -110,7 +110,19 @@ canvas {
 @media (pointer: coarse), (max-width: 800px) {
     #touch { display: block; }
     #help { display: none; }
-    #name-gate { bottom: 150px; }
+    #health, #score, #players { font-size: 14px; }
+    #health { width: 120px; }
+    #weapon { top: 36px; font-size: 13px; }
+    #name-gate {
+        top: 86px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 4px 8px;
+    }
+    #name-gate input { width: 96px; }
+    #scoreboard { top: 150px; max-width: 42%; }
+    #status { top: 46px; font-size: 13px; }
+    #winner { font-size: 20px; }
 }
 
 #stick {
