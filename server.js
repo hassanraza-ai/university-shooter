@@ -1,41 +1,62 @@
-const { Socket } = require("dgram");
-const express = require("express");
-const http = require("http");
-const { Server } = require("socket.io");
+import express from "express";
+import { createServer } from "node:http";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Server } from "socket.io";
+import { createRoom } from "./lib/room.js";
+import { loadWorld } from "./lib/world.js";
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-app.use(express.static("public")); //serve static frontend files
+export function createGameServer() {
+    const app = express();
+    const server = createServer(app);
+    const io = new Server(server);
+    const world = loadWorld();
+    const room = createRoom(world);
 
-const players = {}; //Store connected Players
+    app.use(express.static(path.join(__dirname, "public")));
+    app.use(express.static(path.join(__dirname, "shared")));
+    app.use("/vendor/three", express.static(path.join(__dirname, "node_modules/three")));
 
-io.on("connection", (socket) => {
-    console.log(`Player connected: ${socket.id}`);
+    io.on("connection", (socket) => {
+        console.log(`Player connected: ${socket.id}`);
+        room.join(socket.id);
+        socket.emit("currentPlayers", room.snapshot());
+        socket.broadcast.emit("newPlayer", {
+            id: socket.id,
+            position: room.get(socket.id),
+            state: room.get(socket.id),
+        });
 
-    players[socket.id] = {x: 0, y: 0, z: 0};//default player position
+        socket.on("move", (data) => {
+            const result = room.move(socket.id, data, Date.now());
+            if (!result) return;
+            socket.broadcast.emit("playerMoved", { id: socket.id, position: result.state });
+            if (result.corrected) socket.emit("playerState", result.state);
+        });
 
-    //Send all players data to the new player
-    socket.emit("currentPlayers", players);
+        socket.on("shoot", (data) => {
+            const shot = room.shoot(socket.id, data, Date.now());
+            if (!shot || shot.rejected) return;
+            io.emit("shot", shot);
+        });
 
-    //Broadcast new player to others
-    socket.broadcast.emit("newPlayer", {id: socket.id, position: players[socket.id] });
-
-    //Handle movement updates
-    socket.on("move", (data) => {
-        if (players[socket.id]) {
-            players[socket.id] = data;
-            socket.broadcast.emit("playerMoved", {id: socket.id, position: data });
-        }
+        socket.on("disconnect", () => {
+            console.log(`Player disconnected: ${socket.id}`);
+            room.leave(socket.id);
+            io.emit("removePlayer", socket.id);
+        });
     });
 
-    //Handle disconnection
-    socket.on("disconnect", () => {
-        console.log(`Player disconnected: ${socket.id}`);
-        delete players[socket.id];
-        io.emit("removePlayer", socket.io);
-    });
-});
+    return { app, server, io, room };
+}
 
-server.listen(3000, () => console.log("Server running on http://localhost:3000"));
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isDirectRun) {
+    const port = Number(process.env.PORT) || 3000;
+    const { server } = createGameServer();
+    server.listen(port, () => {
+        console.log(`Server running on http://localhost:${port}`);
+    });
+}

@@ -4,12 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>University Shooter</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/style.css">
     <script src="/socket.io/socket.io.js"></script>
-    <script type="module" src="game.js"></script>
-    <style>
-        body {margin: 0; overflow: hidden;}
-        canvas {display: block;}
-    </style>
 </head>
-<body></body>
+<body>
+    <div id="hud">
+        <div id="health">
+            <span id="health-label">Health 100</span>
+            <div id="health-track"><div id="health-fill"></div></div>
+        </div>
+        <div id="score">Score 0</div>
+        <div id="players">Players 1</div>
+        <div id="crosshair">+</div>
+        <div id="status"></div>
+        <div id="help">Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots.</div>
+    </div>
+    <script type="module" src="/game.js"></script>
+</body>
 </html>

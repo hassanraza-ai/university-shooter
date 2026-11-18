@@ -1,0 +1,50 @@
+# University Shooter
+
+A small multiplayer prototype. Cubes share a courtyard made of four block buildings, walk around it, and tag each other. The first version was one commit on 7 April 2025. It did not boot.
+
+## Run
+
+Node 20 or newer.
+
+```bash
+npm install
+npm start
+```
+
+Open http://localhost:3000 in two browser windows.
+
+| Action | Control |
+| --- | --- |
+| Look | Click the scene, then move the mouse. Esc releases the mouse. |
+| Turn without the mouse | Q and E |
+| Move | WASD or the arrow keys, relative to the direction you face |
+| Shoot | Space, or left click once the mouse is captured |
+
+Health is 100. A hit does 50. At 0 the cube respawns on a courtyard spawn and the shooter scores a point. Shots do not pass through buildings. The server clamps movement so a client cannot teleport.
+
+`PORT` overrides the default port 3000.
+
+## Tests
+
+```bash
+npm test
+npm run test:browser
+```
+
+`npm test` covers courtyard collision, shot hits and blocked shots, scoring and respawn, and a real Socket.IO room: join, move, shoot, and disconnect. GitHub Actions runs that suite on every push and pull request.
+
+`npm run test:browser` opens two Chrome windows against a local server. It checks that both players join, one walks, shots score a tag and respawn the target, disconnect removes a player, and the page logs no console errors. Set `CHROME_PATH` if Chrome is not at `/usr/local/bin/google-chrome`. It needs the `puppeteer-core` dev dependency and a WebGL-capable Chrome.
+
+## Layout
+
+- `server.js` serves the page, Three.js from `node_modules`, and the shared world files.
+- `lib/room.js` is the match: who is connected, where they are, and whether a shot landed.
+- `shared/physics.js` is the movement and hit math. The browser and the server both load it.
+- `shared/world.json` is the courtyard: arena, buildings, spawns, speeds.
+- `public/game.js` is the Three.js client.
+
+There is no account system, no persistence, and no campus model. Buildings are boxes.
+
+## What was broken in the launch commit
+
+The client imported `three/tsl`, which the browser cannot resolve, and it never reached the scene. The scene, camera, and renderer constructors were misspelled (`scene`, `PrespectiveCamera`, `WebGLRender`), so they would have thrown next. `ThreeMFLoader` was imported and never used, and there is no 3MF asset in the repo. The server told everyone a player had left by emitting `socket.io` (the server object) instead of `socket.id`. The client never listened for `currentPlayers`, so someone joining late saw an empty courtyard. `npm test` was a script that always failed. `package.json` pointed `main` at a missing `index.js`. `node_modules` was committed; install it locally instead.

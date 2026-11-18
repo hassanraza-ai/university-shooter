@@ -1,17 +1,27 @@
 {
   "name": "university-shooter",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "server.js",
+  "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "test": "node --test",
+    "test:browser": "node scripts/browser-e2e.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
+  "description": "Multiplayer courtyard prototype. Walk a block campus and tag other players.",
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "express": "^5.1.0",
     "socket.io": "^4.8.1",
     "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1",
+    "socket.io-client": "^4.8.1"
   }
 }
