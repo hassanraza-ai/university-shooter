@@ -1,6 +1,7 @@
 import * as THREE from "/vendor/three/build/three.module.js";
 import { aimDirection, resolveMove } from "/physics.js";
 import { radarPoint } from "/radar.js";
+import { createCourtyard } from "/scenery.js";
 
 const world = await fetch("/world.json").then((response) => {
     if (!response.ok) throw new Error("Could not load world.json");
@@ -15,96 +16,15 @@ const statusEl = document.getElementById("status");
 const helpEl = document.getElementById("help");
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87b4e0);
-scene.fog = new THREE.Fog(0x87b4e0, 28, 72);
-
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 200);
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xd7ecff, 0x3e5c36, 0.9));
-const sun = new THREE.DirectionalLight(0xfff1d0, 1.15);
-sun.position.set(18, 28, 10);
-sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -30;
-sun.shadow.camera.right = 30;
-sun.shadow.camera.top = 30;
-sun.shadow.camera.bottom = -30;
-scene.add(sun);
-
-const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(56, 56),
-    new THREE.MeshLambertMaterial({ color: 0x3f7d3a })
-);
-grass.rotation.x = -Math.PI / 2;
-grass.receiveShadow = true;
-scene.add(grass);
-
-const quad = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 14),
-    new THREE.MeshLambertMaterial({ color: 0xcbb994 })
-);
-quad.rotation.x = -Math.PI / 2;
-quad.position.y = 0.02;
-quad.receiveShadow = true;
-scene.add(quad);
-
-const bodyGeometry = new THREE.BoxGeometry(0.9, world.playerHeight, 0.9);
-const noseGeometry = new THREE.BoxGeometry(0.28, 0.28, 0.35);
-
-function makeAvatar(color) {
-    const group = new THREE.Group();
-    const body = new THREE.Mesh(bodyGeometry, new THREE.MeshLambertMaterial({ color }));
-    body.castShadow = true;
-    body.receiveShadow = true;
-    const nose = new THREE.Mesh(noseGeometry, new THREE.MeshLambertMaterial({ color: 0x263238 }));
-    nose.position.set(0, 0.25, -0.55);
-    group.add(body, nose);
-    group.userData.body = body;
-    return group;
-}
-
-for (const building of world.buildings) {
-    const geometry = building.shape === "cylinder"
-        ? new THREE.CylinderGeometry(building.w / 2, building.w / 2, building.h, 8)
-        : new THREE.BoxGeometry(building.w, building.h, building.d);
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: building.color }));
-    mesh.position.set(building.x, building.h / 2, building.z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    if (building.shape !== "cylinder" && building.h > 2) {
-        const glass = new THREE.MeshLambertMaterial({ color: 0xb3e5fc });
-        const frontWindows = new THREE.Mesh(
-            new THREE.BoxGeometry(building.w * 0.62, building.h * 0.14, 0.08),
-            glass
-        );
-        frontWindows.position.set(0, building.h * 0.16, building.d / 2 + 0.02);
-        const backWindows = frontWindows.clone();
-        backWindows.position.z = -building.d / 2 - 0.02;
-        mesh.add(frontWindows, backWindows);
-    }
-    scene.add(mesh);
-}
-
-const kitMeshes = new Map();
-for (const pickup of world.pickups || []) {
-    const heavyCrate = pickup.kind === "heavy";
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(heavyCrate ? 0.7 : 0.45, heavyCrate ? 0.7 : 0.45, heavyCrate ? 0.7 : 0.45),
-        new THREE.MeshLambertMaterial({
-            color: heavyCrate ? 0x42a5f5 : 0xef5350,
-            emissive: heavyCrate ? 0x0d47a1 : 0x7f1d1d,
-        })
-    );
-    mesh.position.set(pickup.x, 0.5, pickup.z);
-    scene.add(mesh);
-    kitMeshes.set(pickup.id, mesh);
-}
+const { makeAvatar, kitMeshes, composer, resizeComposer } = await createCourtyard({ scene, renderer, camera, world });
 
 const player = makeAvatar(0x43a047);
 player.position.y = world.playerY;
@@ -135,7 +55,7 @@ let statusUntil = 0;
 
 function setStatus(text) {
     statusEl.textContent = text;
-    statusUntil = performance.now() + 2200;
+    statusUntil = performance.now() + 4500;
 }
 
 const roster = new Map();
@@ -179,7 +99,7 @@ function makeLabel(text) {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
-    sprite.position.y = 1.7;
+    sprite.position.y = 0.95;
     sprite.scale.set(1.7, 0.42, 1);
     sprite.userData.context = context;
     sprite.userData.texture = texture;
@@ -503,6 +423,7 @@ window.addEventListener("resize", () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    resizeComposer(window.innerWidth, window.innerHeight);
 });
 
 function pressed(code) {
@@ -635,6 +556,8 @@ function animate(now) {
         while (yawGap > Math.PI) yawGap -= Math.PI * 2;
         while (yawGap < -Math.PI) yawGap += Math.PI * 2;
         mesh.rotation.y += yawGap * blend;
+        const stillMoving = Math.hypot(goal.x - mesh.position.x, goal.z - mesh.position.z) > 0.04;
+        mesh.userData.animate?.(dt, stillMoving);
     }
     for (const mesh of kitMeshes.values()) {
         if (mesh.visible) mesh.rotation.y += dt * 1.5;
@@ -645,7 +568,8 @@ function animate(now) {
         statusUntil = 0;
     }
 
-    renderer.render(scene, camera);
+    player.userData.animate?.(dt, bobbing);
+    composer.render();
 }
 
 updateHud();
