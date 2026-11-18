@@ -68,6 +68,43 @@ test("shots damage, then respawn the target and score the shooter", () => {
     assert.ok(Math.hypot(second.players.b.x, second.players.b.z + 4) > 1);
 });
 
+test("names are trimmed and medkits heal once per cooldown", () => {
+    const room = createRoom(world);
+    room.join("a");
+    room.join("b");
+    assert.match(room.get("a").name, /^Cadet /);
+    assert.equal(room.rename("a", "  <Hassan>  ").name, "Hassan");
+    assert.equal(room.rename("a", "   "), null);
+    assert.equal(room.get("a").name, "Hassan");
+    assert.equal(room.rename("a", "abcdefghijklmnopqrstuvwxyz").name.length, 16);
+
+    room.place("a", { x: 0, z: 0, yaw: 0 });
+    room.place("b", { x: 0, z: -4, yaw: 0 });
+    room.shoot("a", { yaw: 0 }, 1000);
+    const kit = world.pickups[0];
+    room.place("b", { x: kit.x, z: kit.z, yaw: 0 });
+    const healed = room.move("b", { x: kit.x, z: kit.z + 0.05, yaw: 0 }, 2000);
+    assert.deepEqual(healed.collected, [kit.id]);
+    assert.equal(healed.state.health, 90);
+    const blocked = room.move("b", { x: kit.x + 0.05, z: kit.z, yaw: 0 }, 2100);
+    assert.deepEqual(blocked.collected, []);
+    assert.equal(blocked.state.health, 90);
+    const later = room.move("b", { x: kit.x, z: kit.z, yaw: 0 }, 2000 + world.pickupCooldownMs + 50);
+    assert.equal(later.state.health, 100);
+    assert.equal(room.pickupSnapshot(2000 + world.pickupCooldownMs + 50).find((pickup) => pickup.id === kit.id).ready, false);
+});
+
+test("a full health player leaves a medkit behind", () => {
+    const room = createRoom(world);
+    room.join("a");
+    const kit = world.pickups[0];
+    room.place("a", { x: kit.x, z: kit.z, yaw: 0 });
+    const result = room.move("a", { x: kit.x, z: kit.z + 0.04, yaw: 0 }, 1000);
+    assert.deepEqual(result.collected, []);
+    assert.equal(result.state.health, 100);
+    assert.equal(room.pickupSnapshot(1000)[0].ready, true);
+});
+
 test("a player behind the shooter is not hit", () => {
     const room = createRoom(world);
     room.join("a");

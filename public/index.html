@@ -18,8 +18,22 @@
         <div id="players">Players 1</div>
         <div id="crosshair">+</div>
         <div id="status"></div>
-        <div id="help">Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots.</div>
+        <ol id="scoreboard"></ol>
+        <div id="help">Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots. Red boxes are medkits.</div>
+        <div id="touch">
+            <div id="stick" aria-label="Move"></div>
+            <div id="touch-turn">
+                <button id="turn-left" type="button">Left</button>
+                <button id="turn-right" type="button">Right</button>
+            </div>
+            <button id="touch-shoot" type="button">Shoot</button>
+        </div>
     </div>
+    <form id="name-gate">
+        <label for="name-input">Name</label>
+        <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="Cadet">
+        <button type="submit">Set</button>
+    </form>
     <script type="module" src="/game.js"></script>
 </body>
 </html>

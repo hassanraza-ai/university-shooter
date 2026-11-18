@@ -67,6 +67,11 @@ try {
     assert(idB, "second player did not join");
     await pageA.waitForFunction(() => document.getElementById("players").textContent === "Players 2");
     await pageB.waitForFunction(() => document.getElementById("players").textContent === "Players 2");
+    const board = await pageA.$eval("#scoreboard", (element) => element.textContent);
+    assert(board.includes("Cadet"), `scoreboard did not list a name: ${board}`);
+    assert(await pageA.$("#name-gate"), "name form is missing");
+    const kitCount = await pageA.evaluate(() => document.body.innerHTML.includes("medkits"));
+    assert(kitCount, "help text does not mention medkits");
 
     const canvas = await pageA.$("canvas");
     assert(canvas, "the game did not create a canvas");

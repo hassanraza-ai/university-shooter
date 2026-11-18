@@ -60,3 +60,72 @@ canvas {
 
 #status { top: 52px; min-height: 1.2em; font-size: 16px; }
 #help { bottom: 18px; font-size: 14px; }
+
+#scoreboard {
+    position: absolute;
+    top: 86px;
+    right: 16px;
+    margin: 0;
+    padding: 8px 12px;
+    list-style: none;
+    background: rgba(0, 0, 0, 0.4);
+    font-size: 14px;
+    min-width: 120px;
+}
+
+#scoreboard li { padding: 2px 0; }
+#scoreboard .self { font-weight: 700; }
+
+#name-gate {
+    position: fixed;
+    bottom: 52px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    padding: 8px 10px;
+}
+
+#name-gate input {
+    font: inherit;
+    padding: 4px 6px;
+    width: 140px;
+}
+
+#touch { display: none; }
+
+@media (pointer: coarse), (max-width: 800px) {
+    #touch { display: block; }
+    #help { display: none; }
+    #name-gate { bottom: 150px; }
+}
+
+#stick {
+    position: absolute;
+    left: 24px;
+    bottom: 24px;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.28);
+    border: 2px solid rgba(255, 255, 255, 0.8);
+    touch-action: none;
+    pointer-events: auto;
+}
+
+#touch-turn, #touch-shoot {
+    position: absolute;
+    pointer-events: auto;
+    font: inherit;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid #fff;
+}
+
+#touch-turn { right: 24px; bottom: 110px; display: flex; gap: 8px; }
+#touch-shoot { right: 24px; bottom: 28px; min-width: 96px; min-height: 64px; font-size: 18px; }
+#touch-turn button { font: inherit; color: inherit; background: transparent; border: 0; min-width: 72px; min-height: 48px; }

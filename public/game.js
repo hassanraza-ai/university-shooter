@@ -69,23 +69,36 @@ function makeAvatar(color) {
 }
 
 for (const building of world.buildings) {
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(building.w, building.h, building.d),
-        new THREE.MeshLambertMaterial({ color: building.color })
-    );
+    const geometry = building.shape === "cylinder"
+        ? new THREE.CylinderGeometry(building.w / 2, building.w / 2, building.h, 8)
+        : new THREE.BoxGeometry(building.w, building.h, building.d);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: building.color }));
     mesh.position.set(building.x, building.h / 2, building.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    const glass = new THREE.MeshLambertMaterial({ color: 0xb3e5fc });
-    const frontWindows = new THREE.Mesh(
-        new THREE.BoxGeometry(building.w * 0.62, building.h * 0.14, 0.08),
-        glass
-    );
-    frontWindows.position.set(0, building.h * 0.16, building.d / 2 + 0.02);
-    const backWindows = frontWindows.clone();
-    backWindows.position.z = -building.d / 2 - 0.02;
-    mesh.add(frontWindows, backWindows);
+    if (building.shape !== "cylinder" && building.h > 2) {
+        const glass = new THREE.MeshLambertMaterial({ color: 0xb3e5fc });
+        const frontWindows = new THREE.Mesh(
+            new THREE.BoxGeometry(building.w * 0.62, building.h * 0.14, 0.08),
+            glass
+        );
+        frontWindows.position.set(0, building.h * 0.16, building.d / 2 + 0.02);
+        const backWindows = frontWindows.clone();
+        backWindows.position.z = -building.d / 2 - 0.02;
+        mesh.add(frontWindows, backWindows);
+    }
     scene.add(mesh);
+}
+
+const kitMeshes = new Map();
+for (const pickup of world.pickups || []) {
+    const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.45, 0.45),
+        new THREE.MeshLambertMaterial({ color: 0xef5350, emissive: 0x7f1d1d })
+    );
+    mesh.position.set(pickup.x, 0.5, pickup.z);
+    scene.add(mesh);
+    kitMeshes.set(pickup.id, mesh);
 }
 
 const player = makeAvatar(0x43a047);
@@ -109,15 +122,99 @@ function setStatus(text) {
     statusUntil = performance.now() + 2200;
 }
 
+const roster = new Map();
+const scoreboard = document.getElementById("scoreboard");
+
+function renderBoard() {
+    const rows = [...roster.entries()].sort((left, right) => {
+        const scoreGap = (right[1].score || 0) - (left[1].score || 0);
+        if (scoreGap !== 0) return scoreGap;
+        return String(left[1].name || "").localeCompare(String(right[1].name || ""));
+    });
+    scoreboard.replaceChildren();
+    for (const [id, state] of rows) {
+        const item = document.createElement("li");
+        item.textContent = `${state.name || "Cadet"}  ${state.score || 0}`;
+        if (id === selfId) item.className = "self";
+        scoreboard.appendChild(item);
+    }
+}
+
+function remember(id, state) {
+    roster.set(id, state);
+    renderBoard();
+}
+
 function updateHud() {
     healthLabel.textContent = `Health ${Math.max(0, Math.round(health))}`;
     healthFill.style.width = `${Math.max(0, Math.min(100, health))}%`;
     healthFill.style.background = health > 50 ? "#66bb6a" : health > 25 ? "#fdd835" : "#ef5350";
     scoreEl.textContent = `Score ${score}`;
     playersEl.textContent = `Players ${remotes.size + 1}`;
+    renderBoard();
+}
+
+function makeLabel(text) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 64;
+    const context = canvas.getContext("2d");
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+    sprite.position.y = 1.7;
+    sprite.scale.set(2.4, 0.6, 1);
+    sprite.userData.context = context;
+    sprite.userData.texture = texture;
+    setLabel(sprite, text);
+    return sprite;
+}
+
+function setLabel(sprite, text) {
+    const shown = text || "Cadet";
+    if (sprite.userData.text === shown) return;
+    sprite.userData.text = shown;
+    const context = sprite.userData.context;
+    context.clearRect(0, 0, 256, 64);
+    context.font = "bold 28px sans-serif";
+    context.textAlign = "center";
+    context.fillStyle = "#ffffff";
+    context.fillText(shown, 128, 42);
+    sprite.userData.texture.needsUpdate = true;
+}
+
+function ensureLabel(mesh, name) {
+    if (!mesh.userData.label) {
+        const label = makeLabel(name);
+        mesh.add(label);
+        mesh.userData.label = label;
+    }
+    setLabel(mesh.userData.label, name);
+}
+
+let audioCtx = null;
+function ensureAudio() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    if (!audioCtx) audioCtx = new Context();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+}
+
+function tone(frequency, duration, type, volume) {
+    if (!audioCtx) return;
+    const oscillator = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    oscillator.connect(gain).connect(audioCtx.destination);
+    oscillator.start();
+    oscillator.stop(audioCtx.currentTime + duration);
 }
 
 function placeSelf(state, forcePosition) {
+    const previousHealth = health;
     health = state.health;
     score = state.score;
     const distance = Math.hypot(state.x - player.position.x, state.z - player.position.z);
@@ -125,6 +222,9 @@ function placeSelf(state, forcePosition) {
         player.position.set(state.x, world.playerY, state.z);
         if (!ready && Number.isFinite(state.yaw)) yaw = state.yaw;
     }
+    if (selfId) remember(selfId, state);
+    ensureLabel(player, state.name);
+    if (ready && health > previousHealth && distance < 1.25) tone(880, 0.12, "sine", 0.05);
     updateHud();
 }
 
@@ -135,8 +235,15 @@ function upsertRemote(id, state) {
         remotes.set(id, mesh);
         scene.add(mesh);
     }
-    mesh.position.set(state.x, world.playerY, state.z);
-    mesh.rotation.y = state.yaw || 0;
+    const distance = Math.hypot((state.x || 0) - mesh.position.x, (state.z || 0) - mesh.position.z);
+    mesh.userData.goal = { x: state.x, z: state.z, yaw: state.yaw || 0 };
+    if (!mesh.userData.seen || distance > 4) {
+        mesh.position.set(state.x, world.playerY, state.z);
+        mesh.rotation.y = state.yaw || 0;
+        mesh.userData.seen = true;
+    }
+    ensureLabel(mesh, state.name);
+    remember(id, state);
     const previous = mesh.userData.health;
     mesh.userData.health = state.health;
     if (previous !== undefined && state.health < previous) {
@@ -151,9 +258,12 @@ function removeRemote(id) {
     if (!mesh) return;
     scene.remove(mesh);
     mesh.traverse((child) => {
-        if (child.material) child.material.dispose();
+        if (!child.material) return;
+        if (child.material.map) child.material.map.dispose();
+        child.material.dispose();
     });
     remotes.delete(id);
+    roster.delete(id);
     updateHud();
 }
 
@@ -210,7 +320,20 @@ socket.on("playerMoved", (data) => {
 });
 
 socket.on("playerState", (state) => {
-    placeSelf(state, true);
+    placeSelf(state, false);
+});
+
+socket.on("playerNamed", (data) => {
+    if (!data || !data.state) return;
+    if (data.id === socket.id) placeSelf(data.state, false);
+    else upsertRemote(data.id, data.state);
+});
+
+socket.on("pickups", (list) => {
+    for (const pickup of list || []) {
+        const mesh = kitMeshes.get(pickup.id);
+        if (mesh) mesh.visible = pickup.ready;
+    }
 });
 
 socket.on("removePlayer", (id) => {
@@ -225,7 +348,9 @@ socket.on("shot", (shot) => {
             else upsertRemote(id, state);
         }
     }
+    if (shot.shooterId === socket.id) tone(shot.hitId ? 680 : 420, 0.08, "square", 0.04);
     if (shot.hitId === socket.id) {
+        tone(140, 0.16, "sawtooth", 0.05);
         setStatus(shot.killed ? "Tagged. Back in the courtyard." : "Hit.");
     } else if (shot.shooterId === socket.id && shot.hitId) {
         setStatus(shot.killed ? "Tag. They are back at a spawn." : "Hit.");
@@ -242,10 +367,62 @@ function fire() {
     const now = performance.now();
     if (now - lastShot < world.shotCooldownMs) return;
     lastShot = now;
+    ensureAudio();
     socket.emit("shoot", { yaw });
 }
 
+document.getElementById("name-gate").addEventListener("submit", (event) => {
+    event.preventDefault();
+    ensureAudio();
+    socket.emit("name", document.getElementById("name-input").value);
+    event.currentTarget.hidden = true;
+});
+
+const touch = { forward: 0, strafe: 0, turn: 0 };
+const stick = document.getElementById("stick");
+stick.addEventListener("pointerdown", (event) => {
+    ensureAudio();
+    stick.setPointerCapture(event.pointerId);
+});
+stick.addEventListener("pointermove", (event) => {
+    if (!stick.hasPointerCapture(event.pointerId)) return;
+    const rect = stick.getBoundingClientRect();
+    const dx = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+    const dy = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+    touch.strafe = Math.max(-1, Math.min(1, dx));
+    touch.forward = Math.max(-1, Math.min(1, -dy));
+});
+function releaseStick(event) {
+    if (stick.hasPointerCapture(event.pointerId)) stick.releasePointerCapture(event.pointerId);
+    touch.forward = 0;
+    touch.strafe = 0;
+}
+stick.addEventListener("pointerup", releaseStick);
+stick.addEventListener("pointercancel", releaseStick);
+
+function bindTurn(button, direction) {
+    button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        ensureAudio();
+        touch.turn = direction;
+    });
+    const stop = () => {
+        if (touch.turn === direction) touch.turn = 0;
+    };
+    button.addEventListener("pointerup", stop);
+    button.addEventListener("pointercancel", stop);
+    button.addEventListener("pointerleave", stop);
+}
+bindTurn(document.getElementById("turn-left"), -1);
+bindTurn(document.getElementById("turn-right"), 1);
+document.getElementById("touch-shoot").addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    fire();
+});
+
 document.addEventListener("keydown", (event) => {
+    if (event.target instanceof HTMLInputElement) return;
+    ensureAudio();
     keys.add(event.key);
     if (event.code === "Space") {
         event.preventDefault();
@@ -294,15 +471,18 @@ function animate(now) {
     previous = now;
 
     if (ready) {
+        yaw += touch.turn * world.turnSpeed * dt;
         if (pressed("q") || pressed("Q")) yaw -= world.turnSpeed * dt;
         if (pressed("e") || pressed("E")) yaw += world.turnSpeed * dt;
 
-        let forward = 0;
-        let strafe = 0;
+        let forward = touch.forward;
+        let strafe = touch.strafe;
         if (pressed("w") || pressed("W") || pressed("ArrowUp")) forward += 1;
         if (pressed("s") || pressed("S") || pressed("ArrowDown")) forward -= 1;
         if (pressed("d") || pressed("D") || pressed("ArrowRight")) strafe += 1;
         if (pressed("a") || pressed("A") || pressed("ArrowLeft")) strafe -= 1;
+        forward = Math.max(-1, Math.min(1, forward));
+        strafe = Math.max(-1, Math.min(1, strafe));
 
         const aim = aimDirection(yaw);
         const rightX = Math.cos(yaw);
@@ -348,6 +528,22 @@ function animate(now) {
         world.eyeY,
         player.position.z + aim.z * lookDistance
     );
+
+    for (const mesh of remotes.values()) {
+        const goal = mesh.userData.goal;
+        if (!goal) continue;
+        const blend = Math.min(1, dt * 12);
+        mesh.position.x += (goal.x - mesh.position.x) * blend;
+        mesh.position.z += (goal.z - mesh.position.z) * blend;
+        mesh.position.y = world.playerY;
+        let yawGap = goal.yaw - mesh.rotation.y;
+        while (yawGap > Math.PI) yawGap -= Math.PI * 2;
+        while (yawGap < -Math.PI) yawGap += Math.PI * 2;
+        mesh.rotation.y += yawGap * blend;
+    }
+    for (const mesh of kitMeshes.values()) {
+        if (mesh.visible) mesh.rotation.y += dt * 1.5;
+    }
 
     if (statusUntil && now > statusUntil) {
         statusEl.textContent = "";

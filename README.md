@@ -19,8 +19,10 @@ Open http://localhost:3000 in two browser windows.
 | Turn without the mouse | Q and E |
 | Move | WASD or the arrow keys, relative to the direction you face |
 | Shoot | Space, or left click once the mouse is captured |
+| Name | Type a name and press Set. It shows above your cube and on the scoreboard. |
+| Touch | On a phone, or a window narrower than 800px, use the stick, the turn buttons, and Shoot. |
 
-Health is 100. A hit does 50. At 0 the cube respawns on a courtyard spawn and the shooter scores a point. Shots do not pass through buildings. The server clamps movement so a client cannot teleport.
+Health is 100. A hit does 50. At 0 the cube respawns on a courtyard spawn and the shooter scores a point. Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. Shots do not pass through buildings or hedges. The server decides hits, medkits, names, and movement limits, so a client cannot teleport or invent a score. Other players' cubes ease toward the latest position instead of snapping every packet.
 
 `PORT` overrides the default port 3000.
 
@@ -40,7 +42,7 @@ npm run test:browser
 - `server.js` serves the page, Three.js from `node_modules`, and the shared world files.
 - `lib/room.js` is the match: who is connected, where they are, and whether a shot landed.
 - `shared/physics.js` is the movement and hit math. The browser and the server both load it.
-- `shared/world.json` is the courtyard: arena, buildings, spawns, speeds.
+- `shared/world.json` is the courtyard: arena, buildings, trees, medkits, spawns, speeds.
 - `public/game.js` is the Three.js client.
 
 There is no account system, no persistence, and no campus model. Buildings are boxes.

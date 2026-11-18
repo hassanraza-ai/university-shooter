@@ -23,17 +23,26 @@ export function createGameServer() {
         console.log(`Player connected: ${socket.id}`);
         room.join(socket.id);
         socket.emit("currentPlayers", room.snapshot());
+        socket.emit("pickups", room.pickupSnapshot(Date.now()));
         socket.broadcast.emit("newPlayer", {
             id: socket.id,
             position: room.get(socket.id),
             state: room.get(socket.id),
         });
 
+        socket.on("name", (name) => {
+            const state = room.rename(socket.id, name);
+            if (!state) return;
+            io.emit("playerNamed", { id: socket.id, state });
+        });
+
         socket.on("move", (data) => {
-            const result = room.move(socket.id, data, Date.now());
+            const now = Date.now();
+            const result = room.move(socket.id, data, now);
             if (!result) return;
             socket.broadcast.emit("playerMoved", { id: socket.id, position: result.state });
-            if (result.corrected) socket.emit("playerState", result.state);
+            if (result.corrected || result.collected.length > 0) socket.emit("playerState", result.state);
+            if (result.collected.length > 0) io.emit("pickups", room.pickupSnapshot(now));
         });
 
         socket.on("shoot", (data) => {

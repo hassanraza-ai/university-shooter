@@ -35,6 +35,17 @@ test("a shot hits the player in front and misses the player behind", () => {
     assert.equal(firstTarget(world, players, "shooter").id, "ahead");
 });
 
+test("medkits sit in the open and the center lane stays clear", () => {
+    for (const pickup of world.pickups) {
+        assert.equal(collides(world, pickup.x, pickup.z), false);
+    }
+    const players = {
+        shooter: { x: 0, z: 6, yaw: 0 },
+        ahead: { x: 0, z: -6, yaw: Math.PI },
+    };
+    assert.equal(firstTarget(world, players, "shooter").id, "ahead");
+});
+
 test("a building blocks a shot", () => {
     assert.equal(lineBlocked(world, 0, -10, 0, -20), true);
     const players = {
