@@ -45,6 +45,22 @@ test("a move cannot teleport across the courtyard", () => {
     assert.ok(result.state.z < 1);
 });
 
+test("a stale position after respawn stays on the spawn", () => {
+    const room = createRoom(world);
+    room.join("a");
+    room.join("b");
+    room.place("a", { x: 0, z: 0, yaw: 0 });
+    room.place("b", { x: 0, z: -4, yaw: 0 });
+    room.shoot("a", { yaw: 0 }, 1000);
+    const kill = room.shoot("a", { yaw: 0 }, 2000);
+    const spawnX = kill.players.b.x;
+    const spawnZ = kill.players.b.z;
+    const stale = room.move("b", { x: 0, z: -4, yaw: 1 }, 2200);
+    assert.equal(stale.corrected, true);
+    assert.ok(Math.hypot(stale.state.x - spawnX, stale.state.z - spawnZ) < 0.2);
+    assert.ok(Math.abs(stale.state.yaw - 1) < 0.001);
+});
+
 test("shots damage, then respawn the target and score the shooter", () => {
     const room = createRoom(world);
     room.join("a");

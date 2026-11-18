@@ -107,6 +107,13 @@ for (const pickup of world.pickups || []) {
 
 const player = makeAvatar(0x43a047);
 player.position.y = world.playerY;
+const muzzle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfff59d })
+);
+muzzle.position.set(0, 0.35, -0.95);
+muzzle.visible = false;
+player.add(muzzle);
 scene.add(player);
 
 const remotes = new Map();
@@ -118,6 +125,8 @@ let health = world.maxHealth;
 let score = 0;
 let heavyShots = 0;
 const weaponEl = document.getElementById("weapon");
+const crosshair = document.getElementById("crosshair");
+const hurt = document.getElementById("hurt");
 let lastSent = 0;
 let lastPacket = null;
 let lastShot = 0;
@@ -359,8 +368,12 @@ socket.on("shot", (shot) => {
     if (shot.shooterId === socket.id) tone(shot.heavy ? 180 : (shot.hitId ? 680 : 420), shot.heavy ? 0.14 : 0.08, "square", 0.04);
     if (shot.hitId === socket.id) {
         tone(140, 0.16, "sawtooth", 0.05);
+        hurt.classList.add("show");
+        setTimeout(() => hurt.classList.remove("show"), 180);
         setStatus(shot.killed ? "Tagged. Back in the courtyard." : "Hit.");
     } else if (shot.shooterId === socket.id && shot.hitId) {
+        crosshair.classList.add("landed");
+        setTimeout(() => crosshair.classList.remove("landed"), 120);
         setStatus(shot.killed ? "Tag. They are back at a spawn." : "Hit.");
     }
     if (shot.winner) {
@@ -386,6 +399,10 @@ function fire() {
     if (now - lastShot < cooldown) return;
     lastShot = now;
     ensureAudio();
+    muzzle.visible = true;
+    setTimeout(() => {
+        muzzle.visible = false;
+    }, 60);
     socket.emit("shoot", { yaw });
 }
 
@@ -485,8 +502,9 @@ function pressed(code) {
 let previous = performance.now();
 function animate(now) {
     requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - previous) / 1000);
+    const dt = Math.min(0.1, (now - previous) / 1000);
     previous = now;
+    let bobbing = false;
 
     if (ready) {
         yaw += touch.turn * world.turnSpeed * dt;
@@ -509,6 +527,7 @@ function animate(now) {
         let dz = aim.z * forward + rightZ * strafe;
         const magnitude = Math.hypot(dx, dz);
         if (magnitude > 0) {
+            bobbing = true;
             dx = (dx / magnitude) * world.moveSpeed * dt;
             dz = (dz / magnitude) * world.moveSpeed * dt;
             const next = resolveMove(world, player.position.x, player.position.z, dx, dz);
@@ -541,11 +560,15 @@ function animate(now) {
         player.position.y + 3.4,
         player.position.z - aim.z * 6.5
     );
+    const bob = bobbing ? Math.sin(now * 0.014) * 0.07 : 0;
+    camera.position.y += bob;
     camera.lookAt(
         player.position.x + aim.x * lookDistance,
         world.eyeY,
         player.position.z + aim.z * lookDistance
     );
+    const cooldown = heavyShots > 0 ? world.heavyCooldownMs : world.shotCooldownMs;
+    crosshair.classList.toggle("cooling", now - lastShot < cooldown);
 
     for (const mesh of remotes.values()) {
         const goal = mesh.userData.goal;

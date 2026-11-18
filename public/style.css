@@ -50,7 +50,20 @@ canvas {
     font-size: 28px;
     font-weight: 700;
     line-height: 1;
+    transition: color 0.08s linear, opacity 0.08s linear;
 }
+
+#crosshair.cooling { opacity: 0.35; }
+#crosshair.landed { color: #ffeb3b; }
+
+#hurt {
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 0 rgba(183, 28, 28, 0);
+    transition: box-shadow 0.12s linear;
+}
+
+#hurt.show { box-shadow: inset 0 0 110px rgba(183, 28, 28, 0.8); }
 
 #status, #help {
     position: absolute;
