@@ -14,7 +14,7 @@ export function collides(world, x, z) {
     return false;
 }
 
-export function resolveMove(world, x, z, dx, dz) {
+function resolveStep(world, x, z, dx, dz) {
     const min = world.arena.min + world.playerRadius;
     const max = world.arena.max - world.playerRadius;
     const nextX = clamp(x + dx, min, max);
@@ -23,6 +23,22 @@ export function resolveMove(world, x, z, dx, dz) {
     if (!collides(world, nextX, z)) return { x: nextX, z };
     if (!collides(world, x, nextZ)) return { x, z: nextZ };
     return { x, z };
+}
+
+export function resolveMove(world, x, z, dx, dz) {
+    const distance = Math.hypot(dx, dz);
+    const piece = 0.35;
+    if (distance <= piece) return resolveStep(world, x, z, dx, dz);
+    const pieces = Math.ceil(distance / piece);
+    let currentX = x;
+    let currentZ = z;
+    for (let index = 0; index < pieces; index += 1) {
+        const next = resolveStep(world, currentX, currentZ, dx / pieces, dz / pieces);
+        if (next.x === currentX && next.z === currentZ) break;
+        currentX = next.x;
+        currentZ = next.z;
+    }
+    return { x: currentX, z: currentZ };
 }
 
 export function limitStep(world, previous, next, dtSeconds) {

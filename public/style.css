@@ -99,6 +99,19 @@ canvas {
 #scoreboard li { padding: 2px 0; }
 #scoreboard .self { font-weight: 700; }
 
+#feed {
+    position: absolute;
+    left: 16px;
+    top: 150px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+    max-width: 280px;
+}
+
+#feed li { padding: 2px 0; }
+
 #name-gate {
     position: fixed;
     top: 64px;
@@ -134,6 +147,7 @@ canvas {
     }
     #name-gate input { width: 96px; }
     #scoreboard { top: 150px; max-width: 42%; }
+    #feed { top: 210px; max-width: 52%; font-size: 12px; }
     #status { top: 46px; font-size: 13px; }
     #winner { font-size: 20px; }
 }

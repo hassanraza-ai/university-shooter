@@ -164,7 +164,7 @@ function updateHud() {
     healthLabel.textContent = `Health ${Math.max(0, Math.round(health))}`;
     healthFill.style.width = `${Math.max(0, Math.min(100, health))}%`;
     healthFill.style.background = health > 50 ? "#66bb6a" : health > 25 ? "#fdd835" : "#ef5350";
-    scoreEl.textContent = `Score ${score}`;
+    scoreEl.textContent = `Score ${score} / ${world.scoreToWin}`;
     weaponEl.textContent = heavyShots > 0 ? `Heavy ${heavyShots}` : "Blaster";
     playersEl.textContent = `Players ${remotes.size + 1}`;
     renderBoard();
@@ -366,6 +366,15 @@ socket.on("shot", (shot) => {
         }
     }
     if (shot.shooterId === socket.id) tone(shot.heavy ? 180 : (shot.hitId ? 680 : 420), shot.heavy ? 0.14 : 0.08, "square", 0.04);
+    if (shot.hitId && shot.players) {
+        const shooterName = shot.players[shot.shooterId]?.name || "Cadet";
+        const targetName = shot.players[shot.hitId]?.name || "Cadet";
+        const item = document.createElement("li");
+        item.textContent = shot.killed ? `${shooterName} tagged ${targetName}` : `${shooterName} hit ${targetName}`;
+        const feed = document.getElementById("feed");
+        feed.prepend(item);
+        while (feed.children.length > 4) feed.lastChild.remove();
+    }
     if (shot.hitId === socket.id) {
         tone(140, 0.16, "sawtooth", 0.05);
         hurt.classList.add("show");

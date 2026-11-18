@@ -106,7 +106,9 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await pageA.keyboard.press("Space");
     await waitFor(async () => room.get(idA).score === 1, "the second shot to score");
-    await pageA.waitForFunction(() => document.getElementById("score").textContent === "Score 1");
+    await pageA.waitForFunction(() => document.getElementById("score").textContent === "Score 1 / 5");
+    const feed = await pageA.$eval("#feed", (element) => element.textContent);
+    assert(feed.includes("tagged"), `kill feed missing the tag: ${feed}`);
     const statusA = await pageA.$eval("#status", (element) => element.textContent);
     assert(statusA.includes("Tag"), `shooter status: ${statusA}`);
     await pageB.waitForFunction(() => document.getElementById("health-label").textContent === "Health 100");

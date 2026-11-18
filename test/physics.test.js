@@ -21,6 +21,12 @@ test("movement stops at a building instead of passing through it", () => {
     assert.equal(collides(world, next.x, next.z), false);
 });
 
+test("the fence stops you inside the courtyard", () => {
+    const next = resolveMove(world, 20, 0, 5, 0);
+    assert.ok(next.x < 22);
+    assert.equal(collides(world, next.x, next.z), false);
+});
+
 test("movement stops at the arena edge", () => {
     const next = resolveMove(world, 23.4, 0, 5, 0);
     assert.ok(next.x <= world.arena.max - world.playerRadius);
