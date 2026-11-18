@@ -112,6 +112,16 @@ canvas {
 
 #feed li { padding: 2px 0; }
 
+#radar {
+    position: absolute;
+    left: 16px;
+    bottom: 56px;
+    width: 160px;
+    height: 160px;
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    background: rgba(0, 0, 0, 0.35);
+}
+
 #name-gate {
     position: fixed;
     top: 64px;
@@ -148,6 +158,13 @@ canvas {
     #name-gate input { width: 96px; }
     #scoreboard { top: 150px; max-width: 42%; }
     #feed { top: 210px; max-width: 52%; font-size: 12px; }
+    #radar {
+        left: auto;
+        right: 16px;
+        bottom: 196px;
+        width: 104px;
+        height: 104px;
+    }
     #status { top: 46px; font-size: 13px; }
     #winner { font-size: 20px; }
 }

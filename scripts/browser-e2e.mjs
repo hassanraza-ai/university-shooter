@@ -66,6 +66,17 @@ try {
     const idB = Object.keys(room.snapshot()).find((id) => id !== idA);
     assert(idB, "second player did not join");
     await pageA.waitForFunction(() => document.getElementById("players").textContent === "Players 2");
+    const radarInk = await pageA.waitForFunction(() => {
+        const canvas = document.getElementById("radar");
+        if (!canvas) return false;
+        const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        let ink = 0;
+        for (let index = 0; index < pixels.length; index += 16) {
+            if (pixels[index] + pixels[index + 1] + pixels[index + 2] > 30) ink += 1;
+        }
+        return ink > 40 ? ink : false;
+    });
+    assert(await radarInk.jsonValue() > 40, "the courtyard radar did not draw");
     await pageB.waitForFunction(() => document.getElementById("players").textContent === "Players 2");
     const board = await pageA.$eval("#scoreboard", (element) => element.textContent);
     assert(board.includes("Cadet"), `scoreboard did not list a name: ${board}`);
@@ -73,10 +84,10 @@ try {
     const kitCount = await pageA.evaluate(() => document.body.innerHTML.includes("medkits"));
     assert(kitCount, "help text does not mention medkits");
 
-    const canvas = await pageA.$("canvas");
+    const canvas = await pageA.$("body > canvas");
     assert(canvas, "the game did not create a canvas");
     const webgl = await pageA.evaluate(() => {
-        const element = document.querySelector("canvas");
+        const element = document.querySelector("body > canvas");
         return !!(element.getContext("webgl2") || element.getContext("webgl"));
     });
     assert(webgl, "WebGL context was not created");

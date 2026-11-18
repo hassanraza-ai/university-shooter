@@ -1,5 +1,6 @@
 import * as THREE from "/vendor/three/build/three.module.js";
 import { aimDirection, resolveMove } from "/physics.js";
+import { radarPoint } from "/radar.js";
 
 const world = await fetch("/world.json").then((response) => {
     if (!response.ok) throw new Error("Could not load world.json");
@@ -494,8 +495,8 @@ document.addEventListener("mousemove", (event) => {
 document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === renderer.domElement;
     helpEl.textContent = locked
-        ? "Mouse looks. WASD or arrows move. Space or click shoots. Esc frees the mouse. Blue box: heavy shot."
-        : "Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots. Red boxes are medkits. The blue box is a heavy shot.";
+        ? "Mouse looks. WASD or arrows move. Space or click shoots. Esc frees the mouse. The corner map shows players and pickups."
+        : "Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots. The corner map shows players and pickups. Red boxes are medkits. The blue box is a heavy shot.";
 });
 
 window.addEventListener("resize", () => {
@@ -506,6 +507,49 @@ window.addEventListener("resize", () => {
 
 function pressed(code) {
     return keys.has(code);
+}
+
+const radar = document.getElementById("radar");
+const radarCtx = radar.getContext("2d");
+
+function drawRadar() {
+    const size = radar.width;
+    radarCtx.clearRect(0, 0, size, size);
+    radarCtx.fillStyle = "#1b3320";
+    radarCtx.fillRect(0, 0, size, size);
+    for (const building of world.buildings) {
+        const corner = radarPoint(building.x - building.w / 2, building.z - building.d / 2, world.arena, size);
+        const opposite = radarPoint(building.x + building.w / 2, building.z + building.d / 2, world.arena, size);
+        radarCtx.fillStyle = building.name === "Fence" ? "#90a4ae" : "#6d4c41";
+        radarCtx.fillRect(corner.x, corner.y, opposite.x - corner.x, opposite.y - corner.y);
+    }
+    for (const pickup of world.pickups || []) {
+        const mesh = kitMeshes.get(pickup.id);
+        if (mesh && !mesh.visible) continue;
+        const point = radarPoint(pickup.x, pickup.z, world.arena, size);
+        radarCtx.fillStyle = pickup.kind === "heavy" ? "#42a5f5" : "#ef5350";
+        radarCtx.fillRect(point.x - 2, point.y - 2, 4, 4);
+    }
+    for (const mesh of remotes.values()) {
+        const point = radarPoint(mesh.position.x, mesh.position.z, world.arena, size);
+        radarCtx.fillStyle = "#e53935";
+        radarCtx.beginPath();
+        radarCtx.arc(point.x, point.y, 3, 0, Math.PI * 2);
+        radarCtx.fill();
+    }
+    const self = radarPoint(player.position.x, player.position.z, world.arena, size);
+    const aim = aimDirection(yaw);
+    const tip = radarPoint(player.position.x + aim.x * 3, player.position.z + aim.z * 3, world.arena, size);
+    radarCtx.strokeStyle = "#c8e6c9";
+    radarCtx.lineWidth = 2;
+    radarCtx.beginPath();
+    radarCtx.moveTo(self.x, self.y);
+    radarCtx.lineTo(tip.x, tip.y);
+    radarCtx.stroke();
+    radarCtx.fillStyle = "#66bb6a";
+    radarCtx.beginPath();
+    radarCtx.arc(self.x, self.y, 3.5, 0, Math.PI * 2);
+    radarCtx.fill();
 }
 
 let previous = performance.now();
@@ -578,6 +622,7 @@ function animate(now) {
     );
     const cooldown = heavyShots > 0 ? world.heavyCooldownMs : world.shotCooldownMs;
     crosshair.classList.toggle("cooling", now - lastShot < cooldown);
+    drawRadar();
 
     for (const mesh of remotes.values()) {
         const goal = mesh.userData.goal;
