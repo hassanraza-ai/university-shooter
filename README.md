@@ -22,7 +22,7 @@ Open http://localhost:3000 in two browser windows.
 | Name | Type a name and press Set. It shows above your cube and on the scoreboard. |
 | Touch | On a phone, or a window narrower than 800px, use the stick, the turn buttons, and Shoot. |
 
-Health is 100. A hit does 50. At 0 the cube respawns on a courtyard spawn and the shooter scores a point. Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. Shots do not pass through buildings or hedges. The server decides hits, medkits, names, and movement limits, so a client cannot teleport or invent a score. Other players' cubes ease toward the latest position instead of snapping every packet.
+Health is 100. A hit does 50. At 0 the cube respawns on a courtyard spawn and the shooter scores a point. First to 5 wins the match, then scores reset and everyone respawns. Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. Shots do not pass through buildings or hedges. The server decides hits, medkits, names, and movement limits, so a client cannot teleport or invent a score. Other players' cubes ease toward the latest position instead of snapping every packet.
 
 `PORT` overrides the default port 3000.
 

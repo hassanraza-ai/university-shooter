@@ -94,6 +94,22 @@ test("names are trimmed and medkits heal once per cooldown", () => {
     assert.equal(room.pickupSnapshot(2000 + world.pickupCooldownMs + 50).find((pickup) => pickup.id === kit.id).ready, false);
 });
 
+test("first to the winning score resets the match and names the winner", () => {
+    const room = createRoom({ ...world, scoreToWin: 1 });
+    room.join("a");
+    room.join("b");
+    room.place("a", { x: 0, z: 0, yaw: 0 });
+    room.place("b", { x: 0, z: -4, yaw: 0 });
+    room.shoot("a", { yaw: 0 }, 1000);
+    const finish = room.shoot("a", { yaw: 0 }, 2000);
+    assert.equal(finish.killed, true);
+    assert.equal(finish.winner.name, room.get("a").name);
+    assert.equal(finish.winner.score, 1);
+    assert.equal(finish.players.a.score, 0);
+    assert.equal(finish.players.b.health, 100);
+    assert.equal(finish.players.a.health, 100);
+});
+
 test("a full health player leaves a medkit behind", () => {
     const room = createRoom(world);
     room.join("a");

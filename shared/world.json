@@ -12,6 +12,7 @@
   "shotCooldownMs": 350,
   "shotDamage": 50,
   "maxHealth": 100,
+  "scoreToWin": 5,
   "pickupCooldownMs": 12000,
   "spawns": [
     { "x": 0, "z": 6 },

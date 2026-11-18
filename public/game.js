@@ -355,6 +355,15 @@ socket.on("shot", (shot) => {
     } else if (shot.shooterId === socket.id && shot.hitId) {
         setStatus(shot.killed ? "Tag. They are back at a spawn." : "Hit.");
     }
+    if (shot.winner) {
+        const banner = document.getElementById("winner");
+        banner.hidden = false;
+        banner.textContent = `${shot.winner.name} wins ${shot.winner.score} to nothing. New match.`;
+        tone(520, 0.18, "triangle", 0.06);
+        setTimeout(() => {
+            banner.hidden = true;
+        }, 4000);
+    }
 });
 
 socket.on("disconnect", () => {
