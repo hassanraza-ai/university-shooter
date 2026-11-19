@@ -24,7 +24,7 @@ Open http://localhost:3000 in two browser windows.
 
 Health is 100. A hit does 50. At 0 the cube respawns on a courtyard spawn and the shooter scores a point. First to 5 wins the match, then scores reset and everyone respawns. The score reads against that 5, and a short feed lists hits and tags. The corner map shows you, other players, buildings, and pickups.
 
-The courtyard uses CC0 scans and lighting instead of flat colors. Buildings are brick, plaster, roof tiles, and glass under an HDRI sky, with a sun, soft shadows, SSAO, a little bloom, and fog. The oaks are a scanned quiver tree, the boundary is a chain-link fence model, and clumps of Bermuda grass break up the lawn. Players are a small original humanoid that walks in place; Poly Haven does not publish a rigged person, so that figure is not a downloaded scan.
+The courtyard uses CC0 scans and lighting instead of flat colors. Buildings are brick, plaster, roof tiles, and glass under an HDRI sky, with a sun, soft shadows, SSAO, a little bloom, and fog. The oaks are a scanned quiver tree, the boundary is a chain-link fence model, and a few Bermuda grass clumps sit out by the fence. Players are a small original humanoid that walks in place; Poly Haven does not publish a rigged person, so that figure is not a downloaded scan.
 
 ## Visual assets
 

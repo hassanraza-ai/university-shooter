@@ -254,7 +254,7 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
     sun.position.set(28, 36, 14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 90;
     sun.shadow.camera.left = -30;
@@ -320,9 +320,9 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     const fence = fenceGltf.scene;
     const removable = [];
     fence.traverse((obj) => {
-        if (/bracket|latch|corner/.test(obj.name || "")) removable.push(obj);
+        if (obj.isMesh && !(obj.name || "").includes("end_01")) removable.push(obj);
     });
-    for (const obj of removable) obj.parent?.remove(obj);
+    for (const obj of removable) obj.removeFromParent();
     const fenceFit = fitToHeight(fence, 1.15);
     const fenceGroup = new THREE.Group();
     const span = 44;
@@ -351,14 +351,14 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
 
     const clump = grassGltf.scene;
     fitToHeight(clump, 0.4);
-    for (let index = 0; index < 28; index += 1) {
-        const x = (hash(index) - 0.5) * 40;
-        const z = (hash(index + 20) - 0.5) * 40;
-        const onPath = Math.abs(x) < 8 && Math.abs(z) < 8;
+    for (let index = 0; index < 12; index += 1) {
+        const x = (hash(index) - 0.5) * 36;
+        const z = (hash(index + 20) - 0.5) * 36;
+        const nearCourt = Math.abs(x) < 14 && Math.abs(z) < 14;
         const inside = world.buildings.some((building) => (
-            Math.abs(x - building.x) < building.w / 2 && Math.abs(z - building.z) < building.d / 2
+            Math.abs(x - building.x) < building.w / 2 + 1.5 && Math.abs(z - building.z) < building.d / 2 + 1.5
         ));
-        if (onPath || inside) continue;
+        if (nearCourt || inside) continue;
         const copy = clump.clone(true);
         copy.position.x = x;
         copy.position.z = z;
