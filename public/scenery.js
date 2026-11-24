@@ -6,6 +6,11 @@ import { RenderPass } from "/vendor/three/examples/jsm/postprocessing/RenderPass
 import { SSAOPass } from "/vendor/three/examples/jsm/postprocessing/SSAOPass.js";
 import { UnrealBloomPass } from "/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "/vendor/three/examples/jsm/postprocessing/OutputPass.js";
+import { clone as cloneSkinned } from "/vendor/three/examples/jsm/utils/SkeletonUtils.js";
+
+let characterTemplate = null;
+let idleClip = null;
+let walkClip = null;
 
 const textureLoader = new THREE.TextureLoader();
 const gltfLoader = new GLTFLoader();
@@ -66,93 +71,42 @@ function hash(index) {
     return value - Math.floor(value);
 }
 
-function makeHuman(shirtColor) {
+function inPlace(clip) {
+    const tracks = clip.tracks.filter((track) => !(track.name.startsWith("root") && track.name.endsWith(".position")));
+    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+function makeHuman() {
     const root = new THREE.Group();
-    const rig = new THREE.Group();
-    rig.position.y = -1;
-    root.add(rig);
-
-    const skin = new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.55, metalness: 0 });
-    const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.78, metalness: 0 });
-    const pants = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.86, metalness: 0 });
-    const hair = new THREE.MeshStandardMaterial({ color: 0x2a2118, roughness: 0.7, metalness: 0 });
-    const shoe = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6, metalness: 0.05 });
-
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.38, 4, 10), shirt);
-    torso.position.set(0, 1.22, 0);
-    torso.castShadow = true;
-    rig.add(torso);
-
-    const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.16, 3, 8), pants);
-    hips.position.set(0, 0.92, 0);
-    hips.castShadow = true;
-    rig.add(hips);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), skin);
-    head.position.set(0, 1.62, 0);
-    head.castShadow = true;
-    rig.add(head);
-    const scalp = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), hair);
-    scalp.position.copy(head.position);
-    scalp.castShadow = true;
-    rig.add(scalp);
-    const eyeGeo = new THREE.SphereGeometry(0.018, 8, 8);
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.3 });
-    for (const x of [-0.045, 0.045]) {
-        const eye = new THREE.Mesh(eyeGeo, eyeMat);
-        eye.position.set(x, 1.64, -0.11);
-        rig.add(eye);
-    }
-
-    function limb(length, radius, material, pivotY) {
-        const pivot = new THREE.Group();
-        pivot.position.y = pivotY;
-        const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 3, 8), material);
-        mesh.position.y = -length / 2 - radius;
-        mesh.castShadow = true;
-        pivot.add(mesh);
-        return pivot;
-    }
-
-    const leftLeg = limb(0.38, 0.07, pants, 0.9);
-    const rightLeg = limb(0.38, 0.07, pants, 0.9);
-    leftLeg.position.x = -0.1;
-    rightLeg.position.x = 0.1;
-    const leftShin = limb(0.36, 0.055, pants, -0.48);
-    const rightShin = limb(0.36, 0.055, pants, -0.48);
-    leftLeg.add(leftShin);
-    rightLeg.add(rightShin);
-    const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.2), shoe);
-    const rightShoe = leftShoe.clone();
-    leftShoe.position.set(0, -0.9, -0.03);
-    rightShoe.position.set(0, -0.9, -0.03);
-    leftShoe.castShadow = true;
-    rightShoe.castShadow = true;
-    leftLeg.add(leftShoe);
-    rightLeg.add(rightShoe);
-    rig.add(leftLeg, rightLeg);
-
-    const leftArm = limb(0.28, 0.055, shirt, 1.48);
-    const rightArm = limb(0.28, 0.055, shirt, 1.48);
-    leftArm.position.x = -0.28;
-    rightArm.position.x = 0.28;
-    const leftFore = limb(0.26, 0.045, skin, -0.36);
-    const rightFore = limb(0.26, 0.045, skin, -0.36);
-    leftArm.add(leftFore);
-    rightArm.add(rightFore);
-    rig.add(leftArm, rightArm);
-
-    const phase = { value: 0 };
-    root.userData.body = torso;
+    const model = cloneSkinned(characterTemplate);
+    model.rotation.y = Math.PI;
+    model.position.y -= 1;
+    model.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.material = Array.isArray(obj.material) ? obj.material.map((material) => material.clone()) : obj.material.clone();
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        obj.frustumCulled = false;
+        if (!root.userData.body) root.userData.body = obj;
+    });
+    root.add(model);
+    const mixer = new THREE.AnimationMixer(model);
+    const idleAction = mixer.clipAction(idleClip);
+    const walkAction = mixer.clipAction(walkClip);
+    idleAction.play();
+    let walking = false;
     root.userData.animate = (dt, moving) => {
-        phase.value += dt * (moving ? 7.5 : 1.4);
-        const swing = Math.sin(phase.value) * (moving ? 0.55 : 0.04);
-        leftLeg.rotation.x = swing;
-        rightLeg.rotation.x = -swing;
-        leftShin.rotation.x = Math.max(0, -swing) * 0.8;
-        rightShin.rotation.x = Math.max(0, swing) * 0.8;
-        leftArm.rotation.x = -swing * 0.75;
-        rightArm.rotation.x = swing * 0.75;
+        if (moving !== walking) {
+            walking = moving;
+            if (moving) {
+                walkAction.reset().fadeIn(0.18).play();
+                idleAction.fadeOut(0.18);
+            } else {
+                idleAction.reset().fadeIn(0.18).play();
+                walkAction.fadeOut(0.18);
+            }
+        }
+        mixer.update(dt);
     };
     return root;
 }
@@ -188,37 +142,71 @@ function addBuilding(building, sets, anisotropy) {
     base.castShadow = true;
     group.add(base);
 
+    const trim = surfaceMaterial(sets.concrete, 1, 1, anisotropy);
+    trim.color.set(0xd7d2c8);
+    const frameMat = trim.clone();
+    frameMat.color.set(0x3c3834);
+    const holeMat = new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.95, metalness: 0 });
+    const doorMat = surfaceMaterial(sets.concrete, 1, 2, anisotropy);
+    doorMat.color.set(0x5c4030);
     const glass = new THREE.MeshPhysicalMaterial({
-        color: 0x9eb4c4,
-        roughness: 0.08,
-        metalness: 0.04,
+        color: 0xb7c6d1,
+        roughness: 0.06,
+        metalness: 0.02,
         transparent: true,
-        opacity: 0.55,
-        envMapIntensity: 1,
+        opacity: 0.45,
+        envMapIntensity: 1.2,
     });
-    const columns = Math.max(1, Math.round(building.w / 2.4));
-    const rows = Math.max(1, Math.round(wallHeight / 2.2));
-    const windowW = Math.min(0.7, (building.w * 0.7) / columns);
-    const windowH = Math.min(0.9, (wallHeight * 0.45) / rows);
+    const columns = Math.max(1, Math.round(building.w / 2.6));
+    const rows = Math.max(1, Math.round(wallHeight / 2.4));
+    const windowW = Math.min(0.78, (building.w * 0.62) / columns);
+    const windowH = Math.min(1.05, (wallHeight * 0.42) / rows);
+    const frame = 0.07;
     for (const face of [1, -1]) {
         for (let col = 0; col < columns; col += 1) {
             for (let row = 0; row < rows; row += 1) {
-                const pane = new THREE.Mesh(new THREE.PlaneGeometry(windowW, windowH), glass);
-                const x = (col + 0.5) / columns * building.w - building.w / 2;
-                const y = 0.55 + (row + 0.5) / rows * (wallHeight - 0.7);
-                pane.position.set(x, y, face * (building.d / 2 + 0.02));
+                const x = ((col + 0.5) / columns) * building.w - building.w / 2;
+                const y = 0.7 + ((row + 0.5) / rows) * (wallHeight - 1.05);
+                const wallZ = face * (building.d / 2);
+                const recess = new THREE.Mesh(new THREE.BoxGeometry(windowW + 0.08, windowH + 0.08, 0.22), holeMat);
+                recess.position.set(x, y, wallZ - face * 0.05);
+                group.add(recess);
+                for (const [fw, fh, fx, fy] of [
+                    [windowW + frame * 2, frame, 0, windowH / 2 + frame / 2],
+                    [windowW + frame * 2, frame, 0, -windowH / 2 - frame / 2],
+                    [frame, windowH, -windowW / 2 - frame / 2, 0],
+                    [frame, windowH, windowW / 2 + frame / 2, 0],
+                ]) {
+                    const piece = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.1), frameMat);
+                    piece.position.set(x + fx, y + fy, wallZ + face * 0.03);
+                    piece.castShadow = true;
+                    group.add(piece);
+                }
+                const sill = new THREE.Mesh(new THREE.BoxGeometry(windowW + frame * 3, 0.05, 0.16), trim);
+                sill.position.set(x, y - windowH / 2 - frame, wallZ + face * 0.06);
+                group.add(sill);
+                const pane = new THREE.Mesh(new THREE.PlaneGeometry(windowW - 0.04, windowH - 0.04), glass);
+                pane.position.set(x, y, wallZ - face * 0.06);
                 if (face < 0) pane.rotation.y = Math.PI;
                 group.add(pane);
             }
         }
     }
-    const door = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 1.7, 0.08),
-        surfaceMaterial(sets.concrete, 1, 2, anisotropy)
-    );
-    door.position.set(0, 0.85, building.d / 2 + 0.04);
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.05, 0.12), trim);
+    doorFrame.position.set(0, 1.02, building.d / 2 + 0.02);
+    doorFrame.castShadow = true;
+    group.add(doorFrame);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.86, 0.06), doorMat);
+    door.position.set(0, 0.95, building.d / 2 + 0.08);
     door.castShadow = true;
     group.add(door);
+    const cornice = new THREE.Mesh(
+        new THREE.BoxGeometry(building.w + 0.2, 0.16, building.d + 0.2),
+        trim
+    );
+    cornice.position.y = wallHeight - 0.02;
+    cornice.castShadow = true;
+    group.add(cornice);
 
     group.position.set(building.x, 0, building.z);
     return group;
@@ -226,10 +214,10 @@ function addBuilding(building, sets, anisotropy) {
 
 export async function createCourtyard({ scene, renderer, camera, world }) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.92;
+    renderer.toneMappingExposure = 0.78;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    const [grassSet, pathSet, brickSet, plasterSet, roofSet, concreteSet, treeGltf, fenceGltf, grassGltf, hdr] = await Promise.all([
+    const [grassSet, pathSet, brickSet, plasterSet, roofSet, concreteSet, treeGltf, fenceGltf, grassGltf, playerGltf, animGltf, benchGltf, lampGltf, hdr] = await Promise.all([
         loadTextureSet("grass"),
         loadTextureSet("path"),
         loadTextureSet("brick"),
@@ -239,19 +227,28 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
         gltfLoader.loadAsync("/assets/models/quiver_tree/quiver_tree_02_1k.gltf"),
         gltfLoader.loadAsync("/assets/models/fence/modular_chainlink_fence_1k.gltf"),
         gltfLoader.loadAsync("/assets/models/grass_clump/grass_bermuda_01_1k.gltf"),
+        gltfLoader.loadAsync("/assets/models/player/Superhero_Male_FullBody.gltf"),
+        gltfLoader.loadAsync("/assets/models/player/UAL1_Standard.glb"),
+        gltfLoader.loadAsync("/assets/models/bench/painted_wooden_bench_1k.gltf"),
+        gltfLoader.loadAsync("/assets/models/lamp/street_lamp_01_1k.gltf"),
         new RGBELoader().loadAsync("/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"),
     ]);
+
+    characterTemplate = playerGltf.scene;
+    fitToHeight(characterTemplate, 1.8);
+    idleClip = inPlace(THREE.AnimationClip.findByName(animGltf.animations, "Idle_Loop"));
+    walkClip = inPlace(THREE.AnimationClip.findByName(animGltf.animations, "Walk_Loop"));
 
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     const pmrem = new THREE.PMREMGenerator(renderer);
     const env = pmrem.fromEquirectangular(hdr).texture;
     scene.environment = env;
     scene.background = env;
-    scene.fog = new THREE.FogExp2(0xc5d0d8, 0.012);
+    scene.fog = new THREE.FogExp2(0xb9c6cf, 0.0065);
     hdr.dispose();
     pmrem.dispose();
 
-    const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
+    const sun = new THREE.DirectionalLight(0xffe2b8, 1.7);
     sun.position.set(28, 36, 14);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -285,6 +282,14 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     path.position.y = 0.025;
     path.receiveShadow = true;
     scene.add(path);
+    const crossPath = new THREE.Mesh(
+        new THREE.PlaneGeometry(30, 3.2),
+        surfaceMaterial(pathSet, 8, 1.4, anisotropy)
+    );
+    crossPath.rotation.x = -Math.PI / 2;
+    crossPath.position.y = 0.02;
+    crossPath.receiveShadow = true;
+    scene.add(crossPath);
 
     for (const building of world.buildings) {
         if (building.name === "Fence" || building.shape === "cylinder") continue;
@@ -316,6 +321,12 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
         });
         scene.add(copy);
     });
+    for (const [x, z] of [[15, 11], [-16, -12], [14, -13]]) {
+        const copy = tree.clone(true);
+        copy.position.x = x;
+        copy.position.z = z;
+        scene.add(copy);
+    }
 
     const fence = fenceGltf.scene;
     const removable = [];
@@ -371,6 +382,25 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
         scene.add(copy);
     }
 
+    const placeModel = (gltf, height, spots) => {
+        const prototype = gltf.scene;
+        fitToHeight(prototype, height);
+        for (const [x, z, rotationY] of spots) {
+            const copy = prototype.clone(true);
+            copy.position.x = x;
+            copy.position.z = z;
+            copy.rotation.y = rotationY || 0;
+            copy.traverse((obj) => {
+                if (!obj.isMesh) return;
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+            });
+            scene.add(copy);
+        }
+    };
+    placeModel(benchGltf, 0.82, [[4.8, 3.4, Math.PI / 2], [-4.8, -3.4, -Math.PI / 2]]);
+    placeModel(lampGltf, 3.3, [[9.5, 9.2, 0], [-9.5, -9.2, 0], [9.5, -9.2, Math.PI], [-9.5, 9.2, Math.PI]]);
+
     const kitMeshes = new Map();
     for (const pickup of world.pickups || []) {
         const heavyCrate = pickup.kind === "heavy";
@@ -400,7 +430,7 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     ssao.minDistance = 0.001;
     ssao.maxDistance = 0.09;
     composer.addPass(ssao);
-    const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.18, 0.35, 0.72);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.08, 0.3, 0.88);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
 

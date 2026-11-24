@@ -32,7 +32,7 @@ const muzzle = new THREE.Mesh(
     new THREE.SphereGeometry(0.16, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xfff59d })
 );
-muzzle.position.set(0, 0.35, -0.95);
+muzzle.position.set(0.22, 0.2, -0.55);
 muzzle.visible = false;
 player.add(muzzle);
 scene.add(player);
@@ -235,7 +235,7 @@ const socket = io();
 
 socket.on("connect", () => {
     selfId = socket.id;
-    setStatus("Connected. Find another cube and tag it.");
+    setStatus("Connected. Find another player and tag them.");
 });
 
 socket.on("currentPlayers", (players) => {

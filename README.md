@@ -19,12 +19,12 @@ Open http://localhost:3000 in two browser windows.
 | Turn without the mouse | Q and E |
 | Move | WASD or the arrow keys, relative to the direction you face |
 | Shoot | Space, or left click once the mouse is captured |
-| Name | Type a name and press Set. It shows above your cube and on the scoreboard. |
+| Name | Type a name and press Set. It shows above your head and on the scoreboard. |
 | Touch | On a phone, or a window narrower than 800px, use the stick, the turn buttons, and Shoot. |
 
-Health is 100. A hit does 50. At 0 the cube respawns on a courtyard spawn and the shooter scores a point. First to 5 wins the match, then scores reset and everyone respawns. The score reads against that 5, and a short feed lists hits and tags. The corner map shows you, other players, buildings, and pickups.
+Health is 100. A hit does 50. At 0 you respawn on a courtyard spawn and the shooter scores a point. First to 5 wins the match, then scores reset and everyone respawns. The score reads against that 5, and a short feed lists hits and tags. The corner map shows you, other players, buildings, and pickups.
 
-The courtyard uses CC0 scans and lighting instead of flat colors. Buildings are brick, plaster, roof tiles, and glass under an HDRI sky, with a sun, soft shadows, SSAO, a little bloom, and fog. The oaks are a scanned quiver tree, the boundary is a chain-link fence model, and a few Bermuda grass clumps sit out by the fence. Players are a small original humanoid that walks in place; Poly Haven does not publish a rigged person, so that figure is not a downloaded scan.
+Buildings have brick or plaster walls, recessed windows, door frames, and tiled roofs. Benches and street lamps sit on the paths. The oaks are a scanned quiver tree, the boundary is a chain-link fence, and a few grass clumps sit out by that fence. Players are a rigged Quaternius character with idle and walk clips. Lighting is an HDRI sky, a warm sun, soft shadows, ACES tone mapping, SSAO, a little bloom, and light fog.
 
 ## Visual assets
 
@@ -39,7 +39,13 @@ All downloaded files are [CC0](https://creativecommons.org/publicdomain/zero/1.0
 | kloofendal_48d_partly_cloudy_puresky | Greg Zaal, sky edits by Jarod Guest |
 | quiver_tree_02 | Dario Barresi, Rico Cilliers |
 | modular_chainlink_fence | James Ray Cock, wire material by Amal Kumar |
-| grass_bermuda_01 | Rico Cilliers | A low fence rings the courtyard so the boundary is visible. Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. The blue box is a heavy shot: the next three hits do 100 damage, then it returns to the blaster. Dying, or winning the match, drops it. The name field sits under the health bar so it stays off the cube on a phone. Shots do not pass through buildings or hedges. The server decides hits, medkits, names, and movement limits, so a client cannot teleport or invent a score. A move that jumps across the courtyard is dropped instead of sliding the player toward it, and a position sent from where you died is ignored for half a second after you respawn. Walking keeps its speed through a short frame hitch. The crosshair dims while the shot is cooling, flashes when a tag lands, and the screen edges redden when you are hit. Other players' cubes ease toward the latest position instead of snapping every packet.
+| grass_bermuda_01 | Rico Cilliers |
+| painted_wooden_bench | Kirill Sannikov |
+| street_lamp_01 | Josh Dean |
+
+The player mesh is Quaternius's Superhero Male from Universal Base Characters, CC0. Idle and walk clips are from Quaternius's Universal Animation Library, also CC0. Both were mirrored unchanged from the author's packs.
+
+Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. The blue box is a heavy shot: the next three hits do 100 damage, then it returns to the blaster. Dying, or winning the match, drops it. Shots do not pass through buildings or hedges. The server decides hits, medkits, names, and movement limits. A move that jumps across the courtyard is dropped, and a position sent from where you died is ignored for half a second after you respawn. The crosshair dims while the shot is cooling, flashes when a tag lands, and the screen edges redden when you are hit.
 
 `PORT` overrides the default port 3000.
 
