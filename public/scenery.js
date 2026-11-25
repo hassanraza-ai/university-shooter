@@ -111,25 +111,37 @@ function makeHuman() {
     return root;
 }
 
-function campusSign(z) {
+function paintedSign(text, subtext, width, height) {
     const canvas = document.createElement("canvas");
     canvas.width = 1024;
-    canvas.height = 180;
+    canvas.height = Math.max(128, Math.round(1024 * (height / width)));
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#1b3a5f";
-    ctx.fillRect(0, 0, 1024, 180);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#d4af37";
+    ctx.lineWidth = 18;
+    ctx.strokeRect(16, 16, canvas.width - 32, canvas.height - 32);
     ctx.fillStyle = "#f6f1e6";
-    ctx.font = "700 72px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("University of Swabi", 512, 90);
+    ctx.font = subtext ? "700 64px sans-serif" : "700 72px sans-serif";
+    ctx.fillText(text, canvas.width / 2, subtext ? canvas.height * 0.4 : canvas.height / 2);
+    if (subtext) {
+        ctx.font = "500 36px sans-serif";
+        ctx.fillStyle = "#e7d7a1";
+        ctx.fillText(subtext, canvas.width / 2, canvas.height * 0.72);
+    }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(8.2, 1.44),
+    return new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
         new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0 })
     );
-    sign.position.set(0, 4.15, z);
+}
+
+function campusSign(z) {
+    const sign = paintedSign("University of Swabi", "Khyber Pakhtunkhwa", 8.2, 1.7);
+    sign.position.set(0, 4.35, z);
     return sign;
 }
 
@@ -231,6 +243,13 @@ function addBuilding(building, sets, anisotropy) {
                 pane.position.set(x, y, wallZ - face * 0.06);
                 if (face < 0) pane.rotation.y = Math.PI;
                 group.add(pane);
+                const barZ = wallZ + face * 0.05;
+                const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.04, windowH - 0.02, 0.045), frameMat);
+                mullionV.position.set(x, y, barZ);
+                group.add(mullionV);
+                const mullionH = new THREE.Mesh(new THREE.BoxGeometry(windowW - 0.02, 0.04, 0.045), frameMat);
+                mullionH.position.set(x, y, barZ);
+                group.add(mullionH);
             }
         }
     }
@@ -250,6 +269,35 @@ function addBuilding(building, sets, anisotropy) {
     cornice.castShadow = true;
     group.add(cornice);
 
+    const band = trim.clone();
+    band.color.set(brickBlock ? 0xe4d3b8 : 0xc9b08a);
+    for (let floor = 1; floor <= 2; floor += 1) {
+        const course = new THREE.Mesh(
+            new THREE.BoxGeometry(building.w + 0.06, 0.1, building.d + 0.06),
+            band
+        );
+        course.position.y = floor * (wallHeight / 3);
+        group.add(course);
+    }
+    const wainscot = new THREE.Mesh(
+        new THREE.BoxGeometry(building.w * 0.98, 0.72, 0.08),
+        surfaceMaterial(sets.brick, building.w / 2, 1, anisotropy)
+    );
+    wainscot.position.set(0, 0.42, building.d / 2 + 0.04);
+    wainscot.castShadow = true;
+    group.add(wainscot);
+    const labels = {
+        Administration: "Administration Block",
+        Academic: "Academic Block",
+        Examination: "Examination Block",
+        Hostel: "Hostel",
+    };
+    if (labels[building.name]) {
+        const nameplate = paintedSign(labels[building.name], "", 4.4, 0.48);
+        nameplate.position.set(0, 2.55, building.d / 2 + 0.14);
+        group.add(nameplate);
+    }
+
     if (building.name === "Administration") {
         const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.16, 2.15), trim);
         canopy.position.set(0, 3.15, building.d / 2 + 1.05);
@@ -257,10 +305,98 @@ function addBuilding(building, sets, anisotropy) {
         canopy.receiveShadow = true;
         group.add(canopy);
         group.add(campusSign(building.d / 2 + 0.08));
+        for (let step = 0; step < 3; step += 1) {
+            const tread = new THREE.Mesh(
+                new THREE.BoxGeometry(3.2 - step * 0.15, 0.12, 0.42),
+                trim
+            );
+            tread.position.set(0, 0.08 + step * 0.12, building.d / 2 + 0.55 + step * 0.38);
+            tread.castShadow = true;
+            tread.receiveShadow = true;
+            group.add(tread);
+        }
+        const porchLight = new THREE.PointLight(0xffe0b0, 0.55, 9, 1.4);
+        porchLight.position.set(0, 3.0, building.d / 2 + 1.1);
+        group.add(porchLight);
     }
 
     group.position.set(building.x, 0, building.z);
     return group;
+}
+
+function dressCampus(scene, sets, grassSet, anisotropy) {
+    const concrete = surfaceMaterial(sets.concrete, 2, 1, anisotropy);
+    concrete.color.set(0xd9d3c7);
+    const brick = surfaceMaterial(sets.brick, 1, 1, anisotropy);
+    const soil = surfaceMaterial(sets.concrete, 1, 1, anisotropy);
+    soil.color.set(0x6b4a32);
+    const shrubMat = surfaceMaterial(grassSet, 1, 1, anisotropy);
+    shrubMat.color.set(0x2f6b34);
+
+    const avenue = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 22),
+        surfaceMaterial(sets.concrete, 2, 8, anisotropy)
+    );
+    avenue.material.color.set(0xcfc6b6);
+    avenue.rotation.x = -Math.PI / 2;
+    avenue.position.set(0, 0.03, -2);
+    avenue.receiveShadow = true;
+    scene.add(avenue);
+
+    const arch = new THREE.Group();
+    for (const x of [-2.35, 2.35]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.38, 3.15, 0.38), concrete);
+        post.position.set(x, 1.57, 0);
+        post.castShadow = true;
+        arch.add(post);
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.28, 0.42), concrete);
+    lintel.position.y = 3.2;
+    lintel.castShadow = true;
+    arch.add(lintel);
+    const archSign = paintedSign("University of Swabi", "Main approach", 4.6, 0.7);
+    archSign.position.y = 3.55;
+    arch.add(archSign);
+    arch.position.set(0, 0, -8.2);
+    scene.add(arch);
+
+    const gate = new THREE.Group();
+    for (const x of [-2.15, 2.15]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.4, 0.55), brick);
+        pier.position.set(x, 1.2, 0);
+        pier.castShadow = true;
+        gate.add(pier);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.7), concrete);
+        cap.position.set(x, 2.48, 0);
+        gate.add(cap);
+    }
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 0.28), concrete);
+    bar.position.y = 2.15;
+    bar.castShadow = true;
+    gate.add(bar);
+    const gateSign = paintedSign("University of Swabi", "Main gate", 3.6, 0.62);
+    gateSign.position.y = 2.55;
+    gate.add(gateSign);
+    gate.position.set(0, 0, 22.15);
+    scene.add(gate);
+
+    for (const [x, z] of [[5.4, 1.2], [-5.4, 1.2], [5.4, -5.2], [-5.4, -5.2], [3.6, -10.4], [-3.6, -10.4]]) {
+        const planter = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.42, 1.15), concrete);
+        box.position.y = 0.21;
+        box.castShadow = true;
+        box.receiveShadow = true;
+        planter.add(box);
+        const fill = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.08, 0.96), soil);
+        fill.position.y = 0.44;
+        planter.add(fill);
+        const shrub = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), shrubMat);
+        shrub.position.y = 0.72;
+        shrub.castShadow = true;
+        planter.add(shrub);
+        planter.position.set(x, 0, z);
+        scene.add(planter);
+    }
 }
 
 export async function createCourtyard({ scene, renderer, camera, world }) {
@@ -408,6 +544,7 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
             [22.4, offset + step / 2, -Math.PI / 2],
         ];
         for (const [x, z, rotationY] of sections) {
+            if (Math.abs(z - 22.4) < 0.2 && Math.abs(x) < 2.6) continue;
             const copy = fence.clone(true);
             copy.position.x = x;
             copy.position.z = z;
@@ -462,6 +599,7 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     };
     placeModel(benchGltf, 0.82, [[4.8, 3.4, Math.PI / 2], [-4.8, -3.4, -Math.PI / 2]]);
     placeModel(lampGltf, 3.3, [[9.5, 9.2, 0], [-9.5, -9.2, 0], [9.5, -9.2, Math.PI], [-9.5, 9.2, Math.PI]]);
+    dressCampus(scene, sets, grassSet, anisotropy);
 
     const kitMeshes = new Map();
     for (const pickup of world.pickups || []) {
