@@ -4,6 +4,19 @@ import { radarPoint } from "/radar.js";
 import { createCourtyard } from "/scenery.js";
 import { createNet } from "/net.js";
 import { LOOK_CHOICES } from "/room.js";
+import {
+    ensureAudio,
+    playClick,
+    playFootstep,
+    playGun,
+    playHit,
+    playHurt,
+    playPickup,
+    playRespawn,
+    playTag,
+    setAudioLevel,
+    startAmbient,
+} from "/audio.js";
 
 const world = await fetch("/world.json").then((response) => {
     if (!response.ok) throw new Error("Could not load world.json");
@@ -139,29 +152,69 @@ function ensureLabel(mesh, name) {
     setLabel(mesh.userData.label, name);
 }
 
-let audioCtx = null;
-function ensureAudio() {
-    const Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context) return;
-    if (!audioCtx) audioCtx = new Context();
-    if (audioCtx.state === "suspended") audioCtx.resume();
+let effectsLevel = "medium";
+let shake = 0;
+let stepClock = 0;
+let moveBlend = 0;
+const sparks = [];
+const popup = document.getElementById("popup");
+let popupTimer = 0;
+
+function showPopup(text) {
+    popup.textContent = text;
+    popup.classList.add("show");
+    clearTimeout(popupTimer);
+    popupTimer = setTimeout(() => popup.classList.remove("show"), 700);
 }
 
-function tone(frequency, duration, type, volume) {
-    if (!audioCtx) return;
-    const oscillator = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    oscillator.type = type;
-    oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-    oscillator.connect(gain).connect(audioCtx.destination);
-    oscillator.start();
-    oscillator.stop(audioCtx.currentTime + duration);
+function addShake(amount) {
+    const scale = effectsLevel === "low" ? 0.35 : 1;
+    shake = Math.min(0.1, shake + amount * scale);
+}
+
+function burst(origin, color, count) {
+    const total = effectsLevel === "low" ? Math.min(4, count) : count;
+    for (let index = 0; index < total; index += 1) {
+        const spark = new THREE.Mesh(
+            new THREE.SphereGeometry(0.04, 5, 4),
+            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
+        );
+        spark.position.copy(origin);
+        spark.userData.velocity = new THREE.Vector3(
+            (Math.random() - 0.5) * 3,
+            Math.random() * 2.2,
+            (Math.random() - 0.5) * 3
+        );
+        spark.userData.life = 0.28;
+        scene.add(spark);
+        sparks.push(spark);
+    }
+    if (effectsLevel === "low") return;
+    const decal = new THREE.Mesh(
+        new THREE.CircleGeometry(0.18, 8),
+        new THREE.MeshBasicMaterial({ color: 0x2a241c, transparent: true, opacity: 0.7, depthWrite: false })
+    );
+    decal.rotation.x = -Math.PI / 2;
+    decal.position.set(origin.x, 0.04, origin.z);
+    decal.userData.life = 2.5;
+    decal.userData.velocity = new THREE.Vector3();
+    decal.userData.decal = true;
+    scene.add(decal);
+    sparks.push(decal);
+}
+
+function muzzleFlash() {
+    muzzle.visible = true;
+    muzzle.scale.setScalar(1);
+    addShake(0.03);
+    setTimeout(() => {
+        muzzle.visible = false;
+    }, 50);
 }
 
 function placeSelf(state, forcePosition) {
     const previousHealth = health;
+    const previousHeavy = heavyShots;
     health = state.health;
     score = state.score;
     heavyShots = state.heavyShots || 0;
@@ -173,7 +226,14 @@ function placeSelf(state, forcePosition) {
     if (selfId) remember(selfId, state);
     player.userData.applyLook(state.look || look, (state.heavyShots || 0) > 0);
     ensureLabel(player, state.name);
-    if (ready && health > previousHealth && distance < 1.25) tone(880, 0.12, "sine", 0.05);
+    if (ready && health > previousHealth && distance < 1.25) playPickup(false);
+    if (ready && heavyShots > previousHeavy) playPickup(true);
+    if (ready && forcePosition && distance > 1.25 && previousHealth < health) {
+        playRespawn();
+        hurt.classList.add("respawn");
+        setTimeout(() => hurt.classList.remove("respawn"), 280);
+        burst(player.position.clone().setY(0.2), 0xffe082, 6);
+    }
     updateHud();
 }
 
@@ -321,7 +381,14 @@ net.on("shot", (shot) => {
             else upsertRemote(id, state);
         }
     }
-    if (shot.shooterId === selfId) tone(shot.heavy ? 180 : (shot.hitId ? 680 : 420), shot.heavy ? 0.14 : 0.08, "square", 0.04);
+    const kind = shot.heavy ? "heavy" : (shot.players?.[shot.shooterId]?.look?.weapon || "rifle");
+    if (shot.shooterId !== selfId) playGun(kind);
+    const impact = new THREE.Vector3(
+        shot.origin.x + shot.direction.x * (shot.hitId ? 8 : 12),
+        shot.hitId ? 1.1 : 0.2,
+        shot.origin.z + shot.direction.z * (shot.hitId ? 8 : 12)
+    );
+    burst(impact, shot.heavy ? 0x42a5f5 : 0xffe082, shot.hitId ? 8 : 5);
     if (shot.hitId && shot.players) {
         const shooterName = shot.players[shot.shooterId]?.name || "Cadet";
         const targetName = shot.players[shot.hitId]?.name || "Cadet";
@@ -332,11 +399,19 @@ net.on("shot", (shot) => {
         while (feed.children.length > 4) feed.lastChild.remove();
     }
     if (shot.hitId === selfId) {
-        tone(140, 0.16, "sawtooth", 0.05);
+        playHurt();
+        addShake(shot.killed ? 0.08 : 0.05);
         hurt.classList.add("show");
         setTimeout(() => hurt.classList.remove("show"), 180);
         setStatus(shot.killed ? "Tagged. Back in the courtyard." : "Hit.");
     } else if (shot.shooterId === selfId && shot.hitId) {
+        if (shot.killed) {
+            playTag();
+            showPopup("Tag");
+        } else {
+            playHit();
+            showPopup("Hit");
+        }
         crosshair.classList.add("landed");
         setTimeout(() => crosshair.classList.remove("landed"), 120);
         setStatus(shot.killed ? "Tag. They are back at a spawn." : "Hit.");
@@ -345,7 +420,6 @@ net.on("shot", (shot) => {
         const banner = document.getElementById("winner");
         banner.hidden = false;
         banner.textContent = `${shot.winner.name} wins ${shot.winner.score} to nothing. New match.`;
-        tone(520, 0.18, "triangle", 0.06);
         setTimeout(() => {
             banner.hidden = true;
         }, 4000);
@@ -395,6 +469,8 @@ nameGate.dataset.ready = "1";
 nameGate.addEventListener("submit", (event) => {
     event.preventDefault();
     ensureAudio();
+    startAmbient(effectsLevel === "low");
+    playClick();
     pendingName = document.getElementById("name-input").value;
     player.userData.applyLook(look, false);
     nameGate.hidden = true;
@@ -405,6 +481,8 @@ const settings = document.getElementById("settings");
 const qualityInput = document.getElementById("quality");
 const daylightInput = document.getElementById("daylight");
 const sensitivityInput = document.getElementById("sensitivity");
+const volumeInput = document.getElementById("volume");
+const muteInput = document.getElementById("mute");
 const settingsKey = "university-shooter-settings";
 const narrowScreen = window.matchMedia("(max-width: 800px), (pointer: coarse)").matches;
 
@@ -420,15 +498,26 @@ function applySettings(next) {
     const quality = next.quality || (narrowScreen ? "low" : "medium");
     const daylight = next.daylight === "afternoon" ? "afternoon" : "day";
     sensitivity = Math.min(2, Math.max(0.6, Number(next.sensitivity) || 1));
+    const sound = Math.min(1, Math.max(0, next.volume === undefined ? 0.7 : Number(next.volume)));
+    effectsLevel = quality;
     qualityInput.value = quality;
     daylightInput.value = daylight;
     sensitivityInput.value = String(sensitivity);
+    volumeInput.value = String(sound);
+    muteInput.checked = Boolean(next.muted);
+    setAudioLevel(sound, next.muted);
     setGraphics(quality);
     setDaylight(daylight);
     renderer.setSize(window.innerWidth, window.innerHeight);
     resizeComposer(window.innerWidth, window.innerHeight);
     try {
-        localStorage.setItem(settingsKey, JSON.stringify({ quality, daylight, sensitivity }));
+        localStorage.setItem(settingsKey, JSON.stringify({
+            quality,
+            daylight,
+            sensitivity,
+            volume: Number(volumeInput.value),
+            muted: muteInput.checked,
+        }));
     } catch {
         // Private mode can reject storage. The choice still applies for this visit.
     }
@@ -436,17 +525,22 @@ function applySettings(next) {
 
 applySettings(readSettings());
 document.getElementById("settings-open").addEventListener("click", () => {
+    ensureAudio();
+    playClick();
     settings.hidden = false;
 });
 document.getElementById("settings-close").addEventListener("click", () => {
+    playClick();
     settings.hidden = true;
 });
-for (const input of [qualityInput, daylightInput, sensitivityInput]) {
+for (const input of [qualityInput, daylightInput, sensitivityInput, volumeInput, muteInput]) {
     input.addEventListener("change", () => {
         applySettings({
             quality: qualityInput.value,
             daylight: daylightInput.value,
             sensitivity: sensitivityInput.value,
+            volume: volumeInput.value,
+            muted: muteInput.checked,
         });
     });
 }
@@ -458,10 +552,9 @@ function fire() {
     if (now - lastShot < cooldown) return;
     lastShot = now;
     ensureAudio();
-    muzzle.visible = true;
-    setTimeout(() => {
-        muzzle.visible = false;
-    }, 60);
+    startAmbient(effectsLevel === "low");
+    playGun(heavyShots > 0 ? "heavy" : look.weapon);
+    muzzleFlash();
     net.send("shoot", { yaw });
 }
 
@@ -622,13 +715,23 @@ function animate(now) {
         let dx = aim.x * forward + rightX * strafe;
         let dz = aim.z * forward + rightZ * strafe;
         const magnitude = Math.hypot(dx, dz);
+        if (magnitude > 0) moveBlend = Math.min(1, moveBlend + dt * 5);
+        else moveBlend = Math.max(0, moveBlend - dt * 8);
         if (magnitude > 0) {
             bobbing = true;
-            dx = (dx / magnitude) * world.moveSpeed * dt;
-            dz = (dz / magnitude) * world.moveSpeed * dt;
+            const pace = 0.45 + 0.55 * moveBlend;
+            dx = (dx / magnitude) * world.moveSpeed * dt * pace;
+            dz = (dz / magnitude) * world.moveSpeed * dt * pace;
             const next = resolveMove(world, player.position.x, player.position.z, dx, dz);
             player.position.x = next.x;
             player.position.z = next.z;
+            stepClock += dt;
+            if (stepClock > 0.42) {
+                stepClock = 0;
+                playFootstep();
+            }
+        } else {
+            stepClock = 0.2;
         }
         player.position.y = world.playerY;
         player.rotation.y = yaw;
@@ -656,8 +759,11 @@ function animate(now) {
         player.position.y + 3.4,
         player.position.z - aim.z * 6.5
     );
-    const bob = bobbing ? Math.sin(now * 0.014) * 0.07 : 0;
-    camera.position.y += bob;
+    const bob = bobbing ? Math.sin(now * 0.012) * 0.05 : 0;
+    shake = Math.max(0, shake - dt * 0.35);
+    const kick = shake * Math.sin(now * 0.05);
+    camera.position.y += bob + kick;
+    camera.position.x += kick * 0.35;
     camera.lookAt(
         player.position.x + aim.x * lookDistance,
         world.eyeY,
@@ -680,6 +786,23 @@ function animate(now) {
         mesh.rotation.y += yawGap * blend;
         const stillMoving = Math.hypot(goal.x - mesh.position.x, goal.z - mesh.position.z) > 0.04;
         mesh.userData.animate?.(dt, stillMoving);
+    }
+    for (let index = sparks.length - 1; index >= 0; index -= 1) {
+        const spark = sparks[index];
+        spark.userData.life -= dt;
+        if (!spark.userData.decal) {
+            spark.position.addScaledVector(spark.userData.velocity, dt);
+            spark.userData.velocity.y -= dt * 6;
+        }
+        spark.material.opacity = spark.userData.decal
+            ? Math.max(0, spark.userData.life / 2.5)
+            : Math.max(0, spark.userData.life / 0.28);
+        if (spark.userData.life <= 0) {
+            scene.remove(spark);
+            spark.geometry.dispose();
+            spark.material.dispose();
+            sparks.splice(index, 1);
+        }
     }
     for (const mesh of kitMeshes.values()) {
         if (mesh.visible) mesh.rotation.y += dt * 1.5;

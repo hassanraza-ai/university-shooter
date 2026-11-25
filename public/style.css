@@ -60,6 +60,7 @@ canvas {
     height: 100%;
     width: 100%;
     background: #66bb6a;
+    transition: width 0.18s linear, background 0.18s linear;
 }
 
 #crosshair {
@@ -87,6 +88,31 @@ canvas {
 }
 
 #hurt.show { box-shadow: inset 0 0 110px rgba(183, 28, 28, 0.8); }
+#hurt.respawn { box-shadow: inset 0 0 90px rgba(255, 236, 179, 0.55); }
+
+#popup {
+    position: absolute;
+    left: 50%;
+    top: 38%;
+    transform: translate(-50%, 8px);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    opacity: 0;
+    transition: opacity 0.18s linear, transform 0.18s linear;
+}
+
+#popup.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+#feed li { animation: feed-in 0.22s ease; }
+
+@keyframes feed-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
 
 #status, #help {
     position: absolute;

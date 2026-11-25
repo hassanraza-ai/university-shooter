@@ -173,11 +173,11 @@ function makeHuman() {
         if (moving !== walking) {
             walking = moving;
             if (moving) {
-                walkAction.reset().fadeIn(0.18).play();
-                idleAction.fadeOut(0.18);
+                walkAction.reset().fadeIn(0.24).play();
+                idleAction.fadeOut(0.24);
             } else {
-                idleAction.reset().fadeIn(0.18).play();
-                walkAction.fadeOut(0.18);
+                idleAction.reset().fadeIn(0.24).play();
+                walkAction.fadeOut(0.24);
             }
         }
         mixer.update(dt);
