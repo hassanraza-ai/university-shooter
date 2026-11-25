@@ -708,10 +708,41 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
 
+    function setGraphics(level) {
+        const low = level === "low";
+        const high = level === "high";
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1 : high ? 1.5 : 1.25));
+        ssao.enabled = !low;
+        bloom.enabled = !low;
+        bloom.strength = high ? 0.12 : 0.08;
+        const mapSize = low ? 512 : 1024;
+        if (sun.shadow.mapSize.x !== mapSize) {
+            sun.shadow.mapSize.set(mapSize, mapSize);
+            if (sun.shadow.map) {
+                sun.shadow.map.dispose();
+                sun.shadow.map = null;
+            }
+        }
+    }
+
+    function setDaylight(mode) {
+        if (mode === "afternoon") {
+            sun.color.set(0xffb26b);
+            sun.intensity = 1.45;
+            scene.fog.color.set(0xc9b39a);
+            return;
+        }
+        sun.color.set(0xffe2b8);
+        sun.intensity = 1.7;
+        scene.fog.color.set(0xb9c6cf);
+    }
+
     return {
         kitMeshes,
         makeAvatar: makeHuman,
         composer,
+        setGraphics,
+        setDaylight,
         resizeComposer(nextWidth, nextHeight) {
             composer.setSize(nextWidth, nextHeight);
             ssao.setSize(nextWidth, nextHeight);

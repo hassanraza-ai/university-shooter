@@ -21,12 +21,12 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 200);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
-const { makeAvatar, kitMeshes, composer, resizeComposer } = await createCourtyard({ scene, renderer, camera, world });
+const { makeAvatar, kitMeshes, composer, resizeComposer, setGraphics, setDaylight } = await createCourtyard({ scene, renderer, camera, world });
 
 const look = {
     skin: LOOK_CHOICES.skin[1],
@@ -48,6 +48,7 @@ scene.add(player);
 const remotes = new Map();
 const keys = new Set();
 let yaw = 0;
+let sensitivity = 1;
 let ready = false;
 let selfId = null;
 let health = world.maxHealth;
@@ -400,6 +401,56 @@ nameGate.addEventListener("submit", (event) => {
     net.start();
 });
 
+const settings = document.getElementById("settings");
+const qualityInput = document.getElementById("quality");
+const daylightInput = document.getElementById("daylight");
+const sensitivityInput = document.getElementById("sensitivity");
+const settingsKey = "university-shooter-settings";
+const narrowScreen = window.matchMedia("(max-width: 800px), (pointer: coarse)").matches;
+
+function readSettings() {
+    try {
+        return JSON.parse(localStorage.getItem(settingsKey) || "{}") || {};
+    } catch {
+        return {};
+    }
+}
+
+function applySettings(next) {
+    const quality = next.quality || (narrowScreen ? "low" : "medium");
+    const daylight = next.daylight === "afternoon" ? "afternoon" : "day";
+    sensitivity = Math.min(2, Math.max(0.6, Number(next.sensitivity) || 1));
+    qualityInput.value = quality;
+    daylightInput.value = daylight;
+    sensitivityInput.value = String(sensitivity);
+    setGraphics(quality);
+    setDaylight(daylight);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    resizeComposer(window.innerWidth, window.innerHeight);
+    try {
+        localStorage.setItem(settingsKey, JSON.stringify({ quality, daylight, sensitivity }));
+    } catch {
+        // Private mode can reject storage. The choice still applies for this visit.
+    }
+}
+
+applySettings(readSettings());
+document.getElementById("settings-open").addEventListener("click", () => {
+    settings.hidden = false;
+});
+document.getElementById("settings-close").addEventListener("click", () => {
+    settings.hidden = true;
+});
+for (const input of [qualityInput, daylightInput, sensitivityInput]) {
+    input.addEventListener("change", () => {
+        applySettings({
+            quality: qualityInput.value,
+            daylight: daylightInput.value,
+            sensitivity: sensitivityInput.value,
+        });
+    });
+}
+
 function fire() {
     if (!ready) return;
     const now = performance.now();
@@ -480,7 +531,7 @@ renderer.domElement.addEventListener("mousedown", (event) => {
 
 document.addEventListener("mousemove", (event) => {
     if (document.pointerLockElement !== renderer.domElement) return;
-    yaw += event.movementX * 0.0025;
+    yaw += event.movementX * 0.0025 * sensitivity;
 });
 
 document.addEventListener("pointerlockchange", () => {
