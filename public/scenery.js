@@ -139,24 +139,21 @@ function makeHuman() {
         });
     }
     root.add(model);
-    const shirt = new THREE.Mesh(
-        new THREE.BoxGeometry(0.46, 0.42, 0.28),
-        new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.04 })
-    );
-    shirt.position.set(0, 0.28, 0.02);
-    shirt.castShadow = true;
-    root.add(shirt);
     const weaponMount = new THREE.Group();
     weaponMount.position.set(0.22, 0.12, -0.05);
     root.add(weaponMount);
     root.userData.applyLook = (look, heavy) => {
         const skin = new THREE.Color((look && look.skin) || "#c68642");
         const outfit = new THREE.Color((look && look.outfit) || "#1b4f72");
+        root.userData.outfitColor = outfit;
         if (root.userData.body && root.userData.body.material) {
             const material = root.userData.body.material;
             if (material.color) material.color.copy(skin);
+            if (material.emissive) {
+                material.emissive.copy(outfit);
+                material.emissiveIntensity = 0.16;
+            }
         }
-        shirt.material.color.copy(outfit);
         const kind = heavy ? "heavy" : (look && look.weapon) || "rifle";
         if (root.userData.weaponKind !== kind) {
             weaponMount.clear();

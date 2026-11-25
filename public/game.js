@@ -16,6 +16,8 @@ import {
     playTag,
     setAudioLevel,
     startAmbient,
+    startLobbyMusic,
+    stopLobbyMusic,
 } from "/audio.js";
 
 const world = await fetch("/world.json").then((response) => {
@@ -107,7 +109,7 @@ function updateHud() {
     healthLabel.textContent = `Health ${Math.max(0, Math.round(health))}`;
     healthFill.style.width = `${Math.max(0, Math.min(100, health))}%`;
     healthFill.style.background = health > 50 ? "#66bb6a" : health > 25 ? "#fdd835" : "#ef5350";
-    scoreEl.textContent = `Score ${score} / ${world.scoreToWin}`;
+    scoreEl.textContent = `Score ${score} / ${scoreLimit}`;
     const weaponNames = { rifle: "Rifle", carbine: "Carbine", launcher: "Launcher" };
     weaponEl.textContent = heavyShots > 0 ? `Heavy ${heavyShots}` : (weaponNames[look.weapon] || "Rifle");
     playersEl.textContent = `Players ${remotes.size + 1}`;
@@ -259,7 +261,13 @@ function upsertRemote(id, state) {
     mesh.userData.health = state.health;
     if (previous !== undefined && state.health < previous) {
         mesh.userData.body.material.emissive.setHex(0xff7043);
-        setTimeout(() => mesh.userData.body.material.emissive.setHex(0x000000), 120);
+        setTimeout(() => {
+            const outfit = mesh.userData.outfitColor;
+            if (outfit && mesh.userData.body) {
+                mesh.userData.body.material.emissive.copy(outfit);
+                mesh.userData.body.material.emissiveIntensity = 0.16;
+            }
+        }, 120);
     }
     updateHud();
 }
@@ -365,6 +373,33 @@ function applyIdentity(data) {
 
 net.on("playerNamed", applyIdentity);
 net.on("playerLook", applyIdentity);
+net.on("playerReady", (data) => {
+    applyIdentity(data);
+    if (data && data.id === selfId) selfReady = Boolean(data.state && data.state.ready);
+    renderLobby();
+});
+net.on("rules", (rules) => {
+    if (!rules) return;
+    if (rules.scoreLimit) scoreLimit = rules.scoreLimit;
+    const mode = document.getElementById("rule-mode");
+    const minutes = document.getElementById("rule-minutes");
+    const score = document.getElementById("rule-score");
+    if (mode) mode.value = rules.mode;
+    if (minutes) minutes.value = String(rules.minutes);
+    if (score) score.value = String(rules.scoreLimit);
+});
+net.on("chat", (message) => {
+    if (!message) return;
+    const log = document.getElementById("chat-log");
+    const item = document.createElement("li");
+    item.textContent = `${message.name}: ${message.text}`;
+    log.append(item);
+    while (log.children.length > 8) log.firstChild.remove();
+});
+net.on("pong", (rtt) => {
+    const label = document.getElementById("lobby-ping");
+    if (label && Number.isFinite(rtt)) label.textContent = `Ping ${Math.max(0, Math.round(rtt))} ms`;
+});
 
 net.on("pickups", (list) => {
     for (const pickup of list || []) {
@@ -440,6 +475,9 @@ let pendingName = "";
 let matchPhase = "menu";
 let leaving = false;
 let countdownEnds = 0;
+let lobbyYaw = Math.PI;
+let scoreLimit = world.scoreToWin;
+let selfReady = false;
 
 function showScreen(name) {
     matchPhase = name;
@@ -449,7 +487,56 @@ function showScreen(name) {
         if (screen) screen.hidden = id !== name;
     }
     if (name !== "customize") nameGate.hidden = true;
-    if (name === "lobby") renderLobby();
+    if (name === "lobby") {
+        renderLobby();
+        ensureAudio();
+        startLobbyMusic();
+    }
+    if (name === "play" || name === "menu") stopLobbyMusic();
+}
+
+function profileStats() {
+    let saved = {};
+    try {
+        saved = JSON.parse(localStorage.getItem("university-shooter-profile") || "{}") || {};
+    } catch {
+        saved = {};
+    }
+    const xp = saved.xp || 0;
+    return {
+        matches: saved.matches || 0,
+        tags: saved.tags || 0,
+        wins: saved.wins || 0,
+        xp,
+        level: 1 + Math.floor(xp / 50),
+    };
+}
+
+function renderProfile() {
+    const stats = profileStats();
+    const name = pendingName.trim() || "Cadet";
+    document.getElementById("profile-name").textContent = name;
+    document.getElementById("profile-level").textContent = `Level ${stats.level}`;
+    document.getElementById("profile-stats").textContent = `${stats.tags} tags · ${stats.wins} wins · ${stats.matches} matches`;
+}
+
+function rememberMatch(info) {
+    const stats = profileStats();
+    stats.matches += 1;
+    const mine = (info.standings || []).find((row) => row.id === selfId);
+    if (mine) stats.tags += mine.score || 0;
+    if (info.winner && info.winner.id === selfId) {
+        stats.wins += 1;
+        stats.xp += 40;
+    } else {
+        stats.xp += 10;
+    }
+    try {
+        localStorage.setItem("university-shooter-profile", JSON.stringify(stats));
+    } catch {
+        // ignore private-mode storage failures
+    }
+    renderProfile();
 }
 
 function renderLobby() {
@@ -459,16 +546,30 @@ function renderLobby() {
     for (const [, state] of roster) {
         const item = document.createElement("li");
         const weapon = state.look && state.look.weapon ? state.look.weapon : "rifle";
-        item.textContent = `${state.name || "Cadet"} · ${weapon}`;
+        const team = state.team === 1 ? "B" : "A";
+        item.textContent = `${state.name || "Cadet"} · ${weapon} · ${team} · ${state.ready ? "Ready" : "Not ready"}`;
         list.append(item);
     }
     const start = document.getElementById("lobby-start");
     const wait = document.getElementById("lobby-wait");
-    if (start) start.hidden = !net.host;
+    const readyButton = document.getElementById("lobby-ready");
+    const everyone = roster.size > 0 && [...roster.values()].every((state) => state.ready);
+    if (start) {
+        start.hidden = !net.host;
+        start.disabled = !everyone;
+    }
     if (wait) wait.hidden = !!net.host;
+    if (readyButton) readyButton.textContent = selfReady ? "Cancel ready" : "Ready";
+    for (const id of ["rule-mode", "rule-minutes", "rule-score"]) {
+        const field = document.getElementById(id);
+        if (field) field.disabled = !net.host;
+    }
+    renderProfile();
 }
 
 function showResults(info) {
+    if (matchPhase !== "results") rememberMatch(info || {});
+    stopLobbyMusic();
     const winner = info && info.winner;
     document.getElementById("results-title").textContent = winner ? `${winner.name} wins` : "Match over";
     const list = document.getElementById("results-list");
@@ -500,6 +601,13 @@ function applyPhase(info) {
         showResults(info);
         return;
     }
+    if (info.rules && info.rules.scoreLimit) scoreLimit = info.rules.scoreLimit;
+    if (info.phase === "play" && info.players) {
+        for (const [id, state] of Object.entries(info.players)) {
+            if (id === selfId) placeSelf(state, true);
+            else upsertRemote(id, state);
+        }
+    }
     if (info.phase === "lobby" || info.phase === "countdown" || info.phase === "play") showScreen(info.phase);
 }
 
@@ -515,6 +623,7 @@ function choiceGroup(containerId, choices, field, paint) {
         input.addEventListener("change", () => {
             look[field] = value;
             player.userData.applyLook(look, false);
+            if (ready) net.send("look", { ...look });
         });
         const mark = document.createElement("span");
         paint(mark, value);
@@ -566,8 +675,56 @@ document.getElementById("menu-credits").addEventListener("click", () => {
 document.getElementById("controls-back").addEventListener("click", () => showScreen("menu"));
 document.getElementById("credits-back").addEventListener("click", () => showScreen("menu"));
 document.getElementById("lobby-start").addEventListener("click", () => {
+    if (document.getElementById("lobby-start").disabled) return;
     playClick();
     net.send("start");
+});
+document.getElementById("lobby-ready").addEventListener("click", () => {
+    playClick();
+    selfReady = !selfReady;
+    net.send("ready", selfReady);
+    renderLobby();
+});
+document.getElementById("tab-squad").addEventListener("click", () => {
+    document.getElementById("squad-panel").hidden = false;
+    document.getElementById("wardrobe").hidden = true;
+});
+document.getElementById("tab-wardrobe").addEventListener("click", () => {
+    document.getElementById("squad-panel").hidden = true;
+    document.getElementById("wardrobe").hidden = false;
+});
+for (const id of ["rule-mode", "rule-minutes", "rule-score"]) {
+    document.getElementById(id).addEventListener("change", () => {
+        if (!net.host) return;
+        net.send("rules", {
+            mode: document.getElementById("rule-mode").value,
+            minutes: Number(document.getElementById("rule-minutes").value),
+            scoreLimit: Number(document.getElementById("rule-score").value),
+        });
+    });
+}
+const chatInput = document.getElementById("chat-input");
+chatInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const text = chatInput.value.trim();
+    if (!text) return;
+    net.send("chat", text);
+    chatInput.value = "";
+});
+const stage = document.getElementById("lobby-stage");
+let dragX = null;
+stage.addEventListener("pointerdown", (event) => {
+    dragX = event.clientX;
+    stage.setPointerCapture(event.pointerId);
+});
+stage.addEventListener("pointermove", (event) => {
+    if (dragX == null) return;
+    lobbyYaw += (event.clientX - dragX) * 0.01;
+    dragX = event.clientX;
+});
+stage.addEventListener("pointerup", () => {
+    dragX = null;
 });
 document.getElementById("lobby-leave").addEventListener("click", leaveMatch);
 document.getElementById("pause-resume").addEventListener("click", () => showScreen("play"));
@@ -862,9 +1019,21 @@ function animate(now) {
         }
     }
 
+    const inLobby = matchPhase === "lobby";
+    if (inLobby) {
+        const members = [player, ...remotes.values()];
+        members.forEach((mesh, index) => {
+            const x = (index - (members.length - 1) / 2) * 1.7;
+            mesh.position.set(x, world.playerY, 4);
+            mesh.rotation.y = mesh === player ? lobbyYaw : Math.PI;
+            mesh.userData.animate?.(dt, false);
+        });
+        camera.position.set(0, 2.15, 8.4);
+        camera.lookAt(0, 1.15, 4);
+    }
     const aim = aimDirection(yaw);
     const lookDistance = 16;
-    camera.position.set(
+    if (!inLobby) camera.position.set(
         player.position.x - aim.x * 6.5,
         player.position.y + 3.4,
         player.position.z - aim.z * 6.5
@@ -872,18 +1041,20 @@ function animate(now) {
     const bob = bobbing ? Math.sin(now * 0.012) * 0.05 : 0;
     shake = Math.max(0, shake - dt * 0.35);
     const kick = shake * Math.sin(now * 0.05);
-    camera.position.y += bob + kick;
-    camera.position.x += kick * 0.35;
-    camera.lookAt(
-        player.position.x + aim.x * lookDistance,
-        world.eyeY,
-        player.position.z + aim.z * lookDistance
-    );
+    if (!inLobby) {
+        camera.position.y += bob + kick;
+        camera.position.x += kick * 0.35;
+        camera.lookAt(
+            player.position.x + aim.x * lookDistance,
+            world.eyeY,
+            player.position.z + aim.z * lookDistance
+        );
+    }
     const cooldown = heavyShots > 0 ? world.heavyCooldownMs : world.shotCooldownMs;
     crosshair.classList.toggle("cooling", now - lastShot < cooldown);
     drawRadar();
 
-    for (const mesh of remotes.values()) {
+    if (!inLobby) for (const mesh of remotes.values()) {
         const goal = mesh.userData.goal;
         if (!goal) continue;
         const blend = Math.min(1, dt * 12);
@@ -955,5 +1126,8 @@ window.__view = {
 };
 
 updateHud();
+setInterval(() => {
+    if (matchPhase === "lobby") net.ping();
+}, 2000);
 document.body.dataset.ui = "ready";
 animate(previous);

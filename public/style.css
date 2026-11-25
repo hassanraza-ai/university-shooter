@@ -26,6 +26,35 @@ canvas {
 }
 
 .screen[hidden] { display: none; }
+#screen-lobby {
+    background: transparent;
+    pointer-events: none;
+    display: block;
+}
+#screen-lobby[hidden] { display: none; }
+#lobby-stage { position: absolute; inset: 0; pointer-events: auto; }
+#profile-card, #squad-panel, #wardrobe, #lobby-rules, #lobby-chat, #lobby-tabs {
+    position: absolute;
+    pointer-events: auto;
+    background: rgba(8, 16, 28, 0.86);
+    border: 1px solid rgba(212, 175, 55, 0.75);
+    padding: 10px;
+}
+#profile-card { top: 16px; left: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+#squad-panel { top: 16px; right: 16px; width: 220px; display: flex; flex-direction: column; gap: 8px; }
+#wardrobe { top: 16px; right: 16px; width: 240px; }
+#lobby-rules { left: 16px; bottom: 16px; display: flex; gap: 8px; }
+#lobby-chat { right: 16px; bottom: 64px; width: 240px; }
+#chat-log { list-style: none; margin: 0 0 6px; padding: 0; max-height: 120px; overflow: auto; font-size: 13px; }
+#chat-input, #lobby-rules select { font: inherit; width: 100%; }
+#lobby-tabs { top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+#lobby-ping { font-size: 12px; opacity: 0.85; }
+#lobby-start:disabled { opacity: 0.45; }
+@media (max-width: 800px) {
+    #squad-panel, #wardrobe, #lobby-chat { width: 160px; }
+    #profile-card { min-width: 120px; font-size: 12px; }
+    #lobby-rules { flex-wrap: wrap; max-width: 200px; }
+}
 .screen h1, .screen h2 { margin: 0; }
 .screen p { max-width: 520px; margin: 0; line-height: 1.4; }
 .screen button, #name-gate button {

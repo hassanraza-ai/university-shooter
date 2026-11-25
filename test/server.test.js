@@ -8,7 +8,9 @@ function once(socket, event) {
     return new Promise((resolve) => socket.once(event, resolve));
 }
 
-async function openPlay(socket, room) {
+async function openPlay(socket, room, sockets) {
+    for (const peer of sockets) peer.emit("ready", true);
+    await new Promise((resolve) => setTimeout(resolve, 30));
     socket.emit("start", { delay: 0 });
     const deadline = Date.now() + 1000;
     while (room.phaseInfo().phase !== "play" && Date.now() < deadline) {
@@ -83,7 +85,7 @@ test("two browsers can see each other move, shoot, and leave", async () => {
 
         room.place(first.socket.id, { x: 0, z: 0, yaw: 0 });
         room.place(second.socket.id, { x: 0, z: -4, yaw: 0 });
-        await openPlay(first.socket, room);
+        await openPlay(first.socket, room, clients);
         const shotPromise = once(second.socket, "shot");
         first.socket.emit("shoot", { yaw: 0 });
         const shot = await shotPromise;
@@ -156,7 +158,7 @@ test("four players share one session, and a bystander stays in sync", async () =
         room.place(ids[1], { x: 0, z: -3, yaw: 0 });
         room.place(ids[2], { x: 0, z: -7, yaw: 0 });
         room.place(ids[3], { x: 5, z: 0, yaw: 0 });
-        await openPlay(clients[0], room);
+        await openPlay(clients[0], room, clients);
         const shots = clients.map((socket) => once(socket, "shot"));
         clients[0].emit("shoot", { yaw: 0 });
         const results = await Promise.all(shots);

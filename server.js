@@ -26,6 +26,7 @@ export function createGameServer() {
     io.on("connection", (socket) => {
         const mode = socket.handshake.query.mode === "server" ? "server" : "peer";
         console.log(`Player connected: ${socket.id} (${mode})`);
+        socket.on("probe", (sent) => socket.emit("probe", sent));
 
         if (mode === "peer") {
             socket.on("peer-hello", () => {
@@ -79,6 +80,26 @@ export function createGameServer() {
             io.emit("playerLook", { id: socket.id, state });
         });
 
+        socket.on("ready", (ready) => {
+            const state = room.setReady(socket.id, ready);
+            if (!state) return;
+            io.emit("playerReady", { id: socket.id, state });
+        });
+
+        socket.on("rules", (rules) => {
+            if (socket.id !== matchHostId) return;
+            io.emit("rules", room.setRules(rules));
+        });
+
+        socket.on("chat", (text) => {
+            const clean = String(text || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 80);
+            if (!clean) return;
+            const state = room.get(socket.id);
+            io.emit("chat", { id: socket.id, name: state?.name || "Cadet", text: clean });
+        });
+
+        socket.on("probe", (sent) => socket.emit("probe", sent));
+
         socket.on("move", (data) => {
             const now = Date.now();
             const result = room.move(socket.id, data, now);
@@ -89,7 +110,7 @@ export function createGameServer() {
         });
 
         socket.on("start", (options) => {
-            if (socket.id !== matchHostId) return;
+            if (socket.id !== matchHostId || !room.allReady()) return;
             const requested = Number(options?.delay);
             const delay = Number.isFinite(requested) ? Math.max(0, Math.min(3000, requested)) : 3000;
             room.beginCountdown(Date.now(), delay);

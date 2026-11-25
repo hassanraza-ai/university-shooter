@@ -35,11 +35,66 @@
         <button id="credits-back" type="button">Back</button>
     </section>
     <section id="screen-lobby" class="screen" hidden>
-        <h2>Lobby</h2>
-        <ul id="lobby-list"></ul>
-        <button id="lobby-start" type="button" hidden>Start match</button>
-        <p id="lobby-wait">Waiting for the host to start.</p>
-        <button id="lobby-leave" type="button">Leave</button>
+        <div id="lobby-stage" aria-label="Drag to turn your character"></div>
+        <aside id="profile-card">
+            <strong id="profile-name">Cadet</strong>
+            <span id="profile-level">Level 1</span>
+            <span id="profile-stats">0 tags · 0 wins · 0 matches</span>
+            <span id="lobby-ping">Ping —</span>
+        </aside>
+        <aside id="squad-panel">
+            <h2>Squad</h2>
+            <ul id="lobby-list"></ul>
+            <button id="lobby-ready" type="button">Ready</button>
+            <button id="lobby-start" type="button" hidden disabled>Start match</button>
+            <p id="lobby-wait">Waiting for the host to start.</p>
+            <button id="lobby-leave" type="button">Leave</button>
+        </aside>
+        <aside id="wardrobe" hidden>
+            <h2>Wardrobe</h2>
+            <fieldset class="swatches">
+                <legend>Skin</legend>
+                <div id="skin-choices"></div>
+            </fieldset>
+            <fieldset class="swatches">
+                <legend>Outfit</legend>
+                <div id="outfit-choices"></div>
+            </fieldset>
+            <fieldset class="swatches">
+                <legend>Weapon</legend>
+                <div id="weapon-choices"></div>
+            </fieldset>
+        </aside>
+        <form id="lobby-rules">
+            <label>Mode
+                <select id="rule-mode">
+                    <option value="ffa">Free-for-all</option>
+                    <option value="teams">Teams</option>
+                </select>
+            </label>
+            <label>Time
+                <select id="rule-minutes">
+                    <option value="3">3 min</option>
+                    <option value="5" selected>5 min</option>
+                    <option value="10">10 min</option>
+                </select>
+            </label>
+            <label>Score
+                <select id="rule-score">
+                    <option value="3">3</option>
+                    <option value="5" selected>5</option>
+                    <option value="10">10</option>
+                </select>
+            </label>
+        </form>
+        <div id="lobby-chat">
+            <ul id="chat-log"></ul>
+            <input id="chat-input" maxlength="80" placeholder="Chat" autocomplete="off">
+        </div>
+        <div id="lobby-tabs">
+            <button id="tab-squad" type="button">Squad</button>
+            <button id="tab-wardrobe" type="button">Wardrobe</button>
+        </div>
     </section>
     <section id="screen-countdown" class="screen" hidden>
         <p id="count-num">3</p>
@@ -94,18 +149,6 @@
             <label for="name-input">Name</label>
             <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="Cadet">
         </div>
-        <fieldset class="swatches">
-            <legend>Skin</legend>
-            <div id="skin-choices"></div>
-        </fieldset>
-        <fieldset class="swatches">
-            <legend>Outfit</legend>
-            <div id="outfit-choices"></div>
-        </fieldset>
-        <fieldset class="swatches">
-            <legend>Weapon</legend>
-            <div id="weapon-choices"></div>
-        </fieldset>
         <button type="submit">Join</button>
     </form>
     <form id="settings" hidden>

@@ -53,13 +53,12 @@ async function open(name) {
     page.setDefaultTimeout(60000);
     watch(page, name);
     await page.setViewport({ width: 800, height: 450 });
-    await page.bringToFront();
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => document.body.dataset.ui === "ready", { timeout: 60000 });
     await page.click("#menu-play");
     await page.waitForSelector("#name-gate:not([hidden])");
     await page.click("#name-gate button");
-    await page.waitForSelector("#screen-lobby:not([hidden])", { timeout: 60000 });
+    await page.waitForSelector("#screen-lobby:not([hidden])", { timeout: 90000 });
     return page;
 }
 
@@ -76,6 +75,10 @@ try {
     const pageB = await open("B");
     const pageC = await open("C");
     const pageD = await open("D");
+    for (const page of [pageA, pageB, pageC, pageD]) {
+        await page.evaluate(() => document.getElementById("lobby-ready").click());
+    }
+    await pageA.waitForFunction(() => document.getElementById("lobby-start").disabled === false, { timeout: 15000 });
     await pageA.bringToFront();
     await pageA.evaluate(() => document.getElementById("lobby-start").click());
     for (const page of [pageA, pageB, pageC, pageD]) {

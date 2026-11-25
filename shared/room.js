@@ -32,6 +32,8 @@ function publicState(player) {
         name: player.name,
         heavyShots: player.heavyShots,
         look: player.look,
+        ready: Boolean(player.ready),
+        team: player.team || 0,
     };
 }
 
@@ -42,6 +44,8 @@ export function createRoom(world) {
     let countdownEnds = 0;
     let lastWinner = null;
     let standings = [];
+    let matchEnds = 0;
+    let rules = { mode: "ffa", minutes: 5, scoreLimit: world.scoreToWin || 5 };
     const kits = new Map((world.pickups || []).map((pickup) => [pickup.id, { ...pickup, readyAt: 0 }]));
 
     function pickSpawn() {
@@ -80,6 +84,8 @@ export function createRoom(world) {
             score: 0,
             name: `Cadet ${String(id).slice(-4)}`,
             look: cleanLook(null),
+            ready: false,
+            team: players.size % 2,
             heavyShots: 0,
             lastShotAt: 0,
             updatedAt: 0,
@@ -206,6 +212,29 @@ export function createRoom(world) {
         player.respawnedAt = now;
     }
 
+    function cleanRules(next) {
+        const source = next && typeof next === "object" ? next : {};
+        const minutes = Number(source.minutes);
+        const scoreLimit = Number(source.scoreLimit);
+        rules = {
+            mode: source.mode === "teams" ? "teams" : "ffa",
+            minutes: [3, 5, 10].includes(minutes) ? minutes : rules.minutes,
+            scoreLimit: [3, 5, 10].includes(scoreLimit) ? scoreLimit : rules.scoreLimit,
+        };
+        return { ...rules };
+    }
+
+    function setReady(id, ready) {
+        const player = players.get(id);
+        if (!player) return null;
+        player.ready = Boolean(ready);
+        return publicState(player);
+    }
+
+    function allReady() {
+        return players.size > 0 && [...players.values()].every((player) => player.ready);
+    }
+
     function phaseInfo() {
         return {
             phase,
@@ -213,6 +242,8 @@ export function createRoom(world) {
             winner: lastWinner,
             standings,
             players: snapshot(),
+            rules: { ...rules },
+            matchEnds,
         };
     }
 
@@ -232,9 +263,20 @@ export function createRoom(world) {
     }
 
     function tick(now) {
-        if (phase !== "countdown" || now < countdownEnds) return false;
-        phase = "play";
-        return true;
+        if (phase === "countdown" && now >= countdownEnds) {
+            phase = "play";
+            matchEnds = now + rules.minutes * 60000;
+            return true;
+        }
+        if (phase === "play" && matchEnds && now >= matchEnds) {
+            standings = [...players.entries()]
+                .map(([playerId, player]) => ({ id: playerId, name: player.name, score: player.score }))
+                .sort((left, right) => right.score - left.score || left.name.localeCompare(right.name));
+            lastWinner = standings[0] && standings[0].score > 0 ? standings[0] : null;
+            phase = "results";
+            return true;
+        }
+        return false;
     }
 
     function rematch(now) {
@@ -246,6 +288,7 @@ export function createRoom(world) {
             player.score = 0;
             player.health = world.maxHealth;
             player.heavyShots = 0;
+            player.ready = false;
             respawn(player, now);
         }
         return phaseInfo();
@@ -262,7 +305,13 @@ export function createRoom(world) {
         shooter.lastShotAt = now;
         if (heavy) shooter.heavyShots -= 1;
         const damage = heavy ? (world.heavyDamage || 100) : world.shotDamage;
-        const hit = firstTarget(world, Object.fromEntries(players), id);
+        const roster = Object.fromEntries(players);
+        if (rules.mode === "teams") {
+            for (const [otherId, other] of Object.entries(roster)) {
+                if (otherId !== id && other.team === shooter.team) delete roster[otherId];
+            }
+        }
+        const hit = firstTarget(world, roster, id);
         let killed = false;
         if (hit) {
             const target = players.get(hit.id);
@@ -274,7 +323,7 @@ export function createRoom(world) {
             }
         }
         let winner = null;
-        if (killed && shooter.score >= (world.scoreToWin || 5)) {
+        if (killed && shooter.score >= (rules.scoreLimit || world.scoreToWin || 5)) {
             standings = [...players.entries()]
                 .map(([playerId, player]) => ({ id: playerId, name: player.name, score: player.score }))
                 .sort((left, right) => right.score - left.score || left.name.localeCompare(right.name));
@@ -303,6 +352,6 @@ export function createRoom(world) {
 
     return {
         join, leave, snapshot, get, place, move, shoot, rename, setLook, pickupSnapshot,
-        enterLobby, beginCountdown, tick, rematch, phaseInfo,
+        enterLobby, beginCountdown, tick, rematch, phaseInfo, setReady, setRules: cleanRules, allReady,
     };
 }

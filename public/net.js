@@ -71,6 +71,24 @@ export function createNet({ mode, world }) {
             sendAll("playerLook", { id, state });
             return;
         }
+        if (type === "ready") {
+            const state = room.setReady(id, data);
+            if (!state) return;
+            sendAll("playerReady", { id, state });
+            return;
+        }
+        if (type === "rules") {
+            if (!isHost || id !== selfId) return;
+            sendAll("rules", room.setRules(data));
+            return;
+        }
+        if (type === "chat") {
+            const text = String(data || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 80);
+            if (!text) return;
+            const state = room.get(id);
+            sendAll("chat", { id, name: state?.name || "Cadet", text });
+            return;
+        }
         if (type === "move") {
             const now = Date.now();
             const result = room.move(id, data, now);
@@ -81,7 +99,7 @@ export function createNet({ mode, world }) {
             return;
         }
         if (type === "start") {
-            if (!isHost || id !== selfId) return;
+            if (!isHost || id !== selfId || !room.allReady()) return;
             const delay = 3000;
             room.beginCountdown(Date.now(), delay);
             sendAll("phase", room.phaseInfo());
@@ -137,9 +155,7 @@ export function createNet({ mode, world }) {
             const message = unpack(event.data);
             if (!message) return;
             if (isHost) {
-                if (message.event === "move" || message.event === "shoot" || message.event === "name") {
-                    handleAction(remoteId, message.event, message.payload);
-                }
+                handleAction(remoteId, message.event, message.payload);
                 return;
             }
             emit(message.event, message.payload);
@@ -193,7 +209,8 @@ export function createNet({ mode, world }) {
             selfId = socket.id;
             emit("self", selfId);
         });
-        for (const event of ["currentPlayers", "newPlayer", "playerMoved", "playerState", "playerNamed", "playerLook", "pickups", "removePlayer", "shot", "phase"]) {
+        socket.on("probe", (sent) => emit("pong", Date.now() - Number(sent)));
+        for (const event of ["currentPlayers", "newPlayer", "playerMoved", "playerState", "playerNamed", "playerLook", "playerReady", "pickups", "removePlayer", "shot", "phase", "rules", "chat"]) {
             socket.on(event, (payload) => emit(event, payload));
         }
         socket.on("disconnect", () => emit("disconnect"));
@@ -208,6 +225,7 @@ export function createNet({ mode, world }) {
             emit("self", selfId);
             socket.emit("peer-hello");
         });
+        socket.on("probe", (sent) => emit("pong", Date.now() - Number(sent)));
         socket.on("peer-role", async (role) => {
             if (!role || role.role === "host") {
                 isHost = true;
@@ -254,6 +272,10 @@ export function createNet({ mode, world }) {
         else startPeerMode();
     }
 
+    function ping() {
+        if (socket) socket.emit("probe", Date.now());
+    }
+
     function send(type, data) {
         if (mode === "server") {
             socket.emit(type, data);
@@ -292,6 +314,7 @@ export function createNet({ mode, world }) {
         send,
         advance,
         stop,
+        ping,
         get id() {
             return selfId;
         },

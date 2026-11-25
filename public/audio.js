@@ -125,6 +125,38 @@ export function playHurt() {
     beep(140, 0.16, 0.07, "sawtooth");
 }
 
+let music = null;
+
+export function startLobbyMusic() {
+    const audio = context();
+    if (!audio || music) return;
+    const gain = audio.createGain();
+    gain.gain.value = 0.035;
+    gain.connect(master);
+    const low = audio.createOscillator();
+    const high = audio.createOscillator();
+    low.type = "triangle";
+    high.type = "sine";
+    low.frequency.value = 196;
+    high.frequency.value = 247;
+    low.connect(gain);
+    high.connect(gain);
+    low.start();
+    high.start();
+    music = { low, high };
+}
+
+export function stopLobbyMusic() {
+    if (!music) return;
+    try {
+        music.low.stop();
+        music.high.stop();
+    } catch {
+        // already stopped
+    }
+    music = null;
+}
+
 export function startAmbient(quiet) {
     const audio = context();
     if (!audio || wind) return;
