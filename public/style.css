@@ -28,6 +28,14 @@ canvas {
 #score { right: 16px; }
 #weapon { position: absolute; top: 42px; right: 16px; font-size: 14px; }
 #players { left: 50%; transform: translateX(-50%); }
+#campus {
+    position: absolute;
+    top: 38px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    letter-spacing: 0.06em;
+}
 
 #health-track {
     margin-top: 6px;
@@ -72,10 +80,10 @@ canvas {
     text-align: center;
 }
 
-#status { top: 52px; min-height: 1.2em; font-size: 16px; }
+#status { top: 62px; min-height: 1.2em; font-size: 16px; }
 #winner {
     position: absolute;
-    top: 78px;
+    top: 90px;
     left: 0;
     right: 0;
     text-align: center;

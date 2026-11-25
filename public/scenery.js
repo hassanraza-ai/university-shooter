@@ -111,27 +111,68 @@ function makeHuman() {
     return root;
 }
 
+function campusSign(z) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 180;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#1b3a5f";
+    ctx.fillRect(0, 0, 1024, 180);
+    ctx.fillStyle = "#f6f1e6";
+    ctx.font = "700 72px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("University of Swabi", 512, 90);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(8.2, 1.44),
+        new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0 })
+    );
+    sign.position.set(0, 4.15, z);
+    return sign;
+}
+
 function addBuilding(building, sets, anisotropy) {
     const group = new THREE.Group();
-    const wallSet = building.name === "Lab" || building.name === "Dorm" ? sets.plaster : sets.brick;
-    const wallHeight = building.h * 0.78;
+    const brickBlock = building.name === "Examination" || building.name === "Hostel";
+    const wallSet = brickBlock ? sets.brick : sets.plaster;
+    const wallHeight = building.h * 0.86;
+    const wallMaterial = surfaceMaterial(wallSet, building.w / 2.4, wallHeight / 2.2, anisotropy);
+    if (!brickBlock) wallMaterial.color.set(0xf3e6d0);
     const walls = new THREE.Mesh(
         new THREE.BoxGeometry(building.w, wallHeight, building.d),
-        surfaceMaterial(wallSet, building.w / 2.4, wallHeight / 2.2, anisotropy)
+        wallMaterial
     );
     walls.position.y = wallHeight / 2;
     walls.castShadow = true;
     walls.receiveShadow = true;
     group.add(walls);
 
-    const roof = new THREE.Mesh(
-        new THREE.BoxGeometry(building.w + 0.45, building.h * 0.22, building.d + 0.45),
-        surfaceMaterial(sets.roof, (building.w + 0.45) / 1.6, (building.d + 0.45) / 1.6, anisotropy)
+    const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(building.w + 0.35, 0.22, building.d + 0.35),
+        surfaceMaterial(sets.concrete, building.w / 3, building.d / 3, anisotropy)
     );
-    roof.position.y = wallHeight + building.h * 0.11;
-    roof.castShadow = true;
-    roof.receiveShadow = true;
-    group.add(roof);
+    slab.position.y = wallHeight + 0.12;
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    group.add(slab);
+    const parapetH = 0.5;
+    const parapetT = 0.16;
+    const parapetY = wallHeight + 0.22 + parapetH / 2;
+    const parapetMat = surfaceMaterial(sets.concrete, 2, 1, anisotropy);
+    parapetMat.color.set(0xe7dcc8);
+    for (const [pw, pd, px, pz] of [
+        [building.w + 0.4, parapetT, 0, building.d / 2 + 0.1],
+        [building.w + 0.4, parapetT, 0, -building.d / 2 - 0.1],
+        [parapetT, building.d + 0.2, building.w / 2 + 0.1, 0],
+        [parapetT, building.d + 0.2, -building.w / 2 - 0.1, 0],
+    ]) {
+        const parapet = new THREE.Mesh(new THREE.BoxGeometry(pw, parapetH, pd), parapetMat);
+        parapet.position.set(px, parapetY, pz);
+        parapet.castShadow = true;
+        group.add(parapet);
+    }
 
     const base = new THREE.Mesh(
         new THREE.BoxGeometry(building.w + 0.12, 0.18, building.d + 0.12),
@@ -167,6 +208,7 @@ function addBuilding(building, sets, anisotropy) {
             for (let row = 0; row < rows; row += 1) {
                 const x = ((col + 0.5) / columns) * building.w - building.w / 2;
                 const y = 0.7 + ((row + 0.5) / rows) * (wallHeight - 1.05);
+                if (face > 0 && Math.abs(x) < 0.85 && y < 2.35) continue;
                 const wallZ = face * (building.d / 2);
                 const recess = new THREE.Mesh(new THREE.BoxGeometry(windowW + 0.08, windowH + 0.08, 0.22), holeMat);
                 recess.position.set(x, y, wallZ - face * 0.05);
@@ -207,6 +249,15 @@ function addBuilding(building, sets, anisotropy) {
     cornice.position.y = wallHeight - 0.02;
     cornice.castShadow = true;
     group.add(cornice);
+
+    if (building.name === "Administration") {
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.16, 2.15), trim);
+        canopy.position.set(0, 3.15, building.d / 2 + 1.05);
+        canopy.castShadow = true;
+        canopy.receiveShadow = true;
+        group.add(canopy);
+        group.add(campusSign(building.d / 2 + 0.08));
+    }
 
     group.position.set(building.x, 0, building.z);
     return group;
@@ -293,6 +344,17 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
 
     for (const building of world.buildings) {
         if (building.name === "Fence" || building.shape === "cylinder") continue;
+        if (building.shape === "column") {
+            const column = new THREE.Mesh(
+                new THREE.CylinderGeometry(building.w / 2, building.w / 2, building.h, 12),
+                surfaceMaterial(sets.concrete, 1, 2, anisotropy)
+            );
+            column.position.set(building.x, building.h / 2, building.z);
+            column.castShadow = true;
+            column.receiveShadow = true;
+            scene.add(column);
+            continue;
+        }
         if (building.name === "Hedge") {
             const hedge = new THREE.Mesh(
                 new THREE.BoxGeometry(building.w, building.h, building.d),

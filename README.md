@@ -1,6 +1,6 @@
 # University Shooter
 
-A small multiplayer prototype. Cubes share a courtyard made of four block buildings, walk around it, and tag each other. The first version was one commit on 7 April 2025. It did not boot.
+A small multiplayer prototype. Players share a courtyard modeled on University of Swabi (Anbar, Khyber Pakhtunkhwa) and tag each other. The first version was one commit on 7 April 2025. It did not boot.
 
 ## Run
 
@@ -24,7 +24,9 @@ Open http://localhost:3000 in two browser windows.
 
 Health is 100. A hit does 50. At 0 you respawn on a courtyard spawn and the shooter scores a point. First to 5 wins the match, then scores reset and everyone respawns. The score reads against that 5, and a short feed lists hits and tags. The corner map shows you, other players, buildings, and pickups.
 
-Buildings have brick or plaster walls, recessed windows, door frames, and tiled roofs. Benches and street lamps sit on the paths. The oaks are a scanned quiver tree, the boundary is a chain-link fence, and a few grass clumps sit out by that fence. Players are a rigged Quaternius character with idle and walk clips. Lighting is an HDRI sky, a warm sun, soft shadows, ACES tone mapping, SSAO, a little bloom, and light fog.
+The compound follows University of Swabi's published campus program: an administration block on the north side of the lawn, an academic block, an examination block, a hostel, and a boundary fence, with open lawns between them. Official pages name those blocks and a green campus at Anbar, about 2.5 km from the Swabi motorway interchange, but no measured drawing or usable facade photograph was available, so the buildings use the usual form of a Pakistani public university: cream concrete and brick, a columned porch on the main entrance, rows of windows, and a flat roof with a parapet. Sources: [University of Swabi](https://www.uoswabi.edu.pk/), the [campus gallery](https://www.uoswabi.edu.pk/gallery), and the annual reports [2013–14](http://www.uoswabi.edu.pk/data/downloads/212.pdf) and [2014–15](https://www.uoswabi.edu.pk/data/downloads/213.pdf).
+
+Benches and street lamps sit on the paths. The oaks are a scanned quiver tree, the boundary is a chain-link fence, and a few grass clumps sit out by that fence. Players are a rigged Quaternius character with idle and walk clips. Lighting is an HDRI sky, a warm sun, soft shadows, ACES tone mapping, SSAO, a little bloom, and light fog.
 
 ## Visual assets
 
