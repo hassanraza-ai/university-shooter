@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000 in two browser windows.
+Open http://localhost:3000 in as many browser windows as you want. The first window hosts the match and the others connect to it peer-to-peer. Add `?mode=server` if you want the Node process to run the match instead. What still has to be hosted, including signaling, STUN, and TURN, is in [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
 
 | Action | Control |
 | --- | --- |
@@ -47,7 +47,7 @@ All downloaded files are [CC0](https://creativecommons.org/publicdomain/zero/1.0
 
 The player mesh is Quaternius's Superhero Male from Universal Base Characters, CC0. Idle and walk clips are from Quaternius's Universal Animation Library, also CC0. Both were mirrored unchanged from the author's packs.
 
-Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. The blue box is a heavy shot: the next three hits do 100 damage, then it returns to the blaster. Dying, or winning the match, drops it. Shots do not pass through buildings or hedges. The server decides hits, medkits, names, and movement limits. A move that jumps across the courtyard is dropped, and a position sent from where you died is ignored for half a second after you respawn. The crosshair dims while the shot is cooling, flashes when a tag lands, and the screen edges redden when you are hit.
+Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. The blue box is a heavy shot: the next three hits do 100 damage, then it returns to the blaster. Dying, or winning the match, drops it. Shots do not pass through buildings or hedges. The host window decides hits, medkits, names, and movement limits. In `?mode=server`, the Node process does that instead. A move that jumps across the courtyard is dropped, and a position sent from where you died is ignored for half a second after you respawn. The crosshair dims while the shot is cooling, flashes when a tag lands, and the screen edges redden when you are hit.
 
 `PORT` overrides the default port 3000.
 
@@ -58,9 +58,9 @@ npm test
 npm run test:browser
 ```
 
-`npm test` covers courtyard collision, shot hits and blocked shots, scoring and respawn, and a real Socket.IO room: join, move, shoot, and disconnect. GitHub Actions runs that suite on every push and pull request.
+`npm test` covers courtyard collision, shot hits and blocked shots, scoring and respawn, a four-player server match, and peer signaling that does not store the match. GitHub Actions runs that suite on every push and pull request.
 
-`npm run test:browser` opens two Chrome windows against a local server. It checks that both players join, one walks, shots score a tag and respawn the target, disconnect removes a player, and the page logs no console errors. Set `CHROME_PATH` if Chrome is not at `/usr/local/bin/google-chrome`. It needs the `puppeteer-core` dev dependency and a WebGL-capable Chrome.
+`npm run test:browser` opens four Chrome pages against a local server in the default peer-to-peer mode. It checks that one page hosts, the other three join that same match, one walks and the others see it, a tag scores and respawns only the target, disconnects update the count, and the pages log no console errors. Set `CHROME_PATH` if Chrome is not at `/usr/local/bin/google-chrome`. It needs the `puppeteer-core` dev dependency and a WebGL-capable Chrome.
 
 ## Layout
 

@@ -164,6 +164,60 @@ test("a full health player leaves a medkit behind", () => {
     assert.equal(room.pickupSnapshot(1000)[0].ready, true);
 });
 
+test("four players spawn on separate points", () => {
+    const room = createRoom(world);
+    const states = ["a", "b", "c", "d"].map((id) => room.join(id));
+    assert.equal(Object.keys(room.snapshot()).length, 4);
+    for (let i = 0; i < states.length; i += 1) {
+        for (let j = i + 1; j < states.length; j += 1) {
+            const gap = Math.hypot(states[i].x - states[j].x, states[i].z - states[j].z);
+            assert.ok(gap >= 1.5, `spawn gap ${gap} between ${i} and ${j}`);
+        }
+    }
+});
+
+test("when every spawn is crowded, the next player gets the emptiest one", () => {
+    const room = createRoom(world);
+    world.spawns.forEach((spawn, index) => {
+        const id = `near-${index}`;
+        room.join(id);
+        const gap = index === 5 ? 1.4 : 0.2;
+        room.place(id, { x: spawn.x + gap, z: spawn.z, yaw: 0 });
+    });
+    const extra = room.join("extra");
+    const spawn = world.spawns[5];
+    assert.ok(Math.hypot(extra.x - spawn.x, extra.z - spawn.z) < 0.05);
+});
+
+test("a shot tags the nearest player and leaves the others where they are", () => {
+    const room = createRoom(world);
+    room.join("a");
+    room.join("b");
+    room.join("c");
+    room.join("d");
+    room.place("a", { x: 0, z: 0, yaw: 0 });
+    room.place("b", { x: 0, z: -3, yaw: 0 });
+    room.place("c", { x: 0, z: -7, yaw: 0 });
+    room.place("d", { x: 5, z: 0, yaw: 0 });
+
+    const shot = room.shoot("a", { yaw: 0 }, 1000);
+    assert.equal(shot.hitId, "b");
+    assert.equal(shot.players.b.health, 50);
+    assert.equal(shot.players.c.health, 100);
+    assert.equal(shot.players.c.z, -7);
+    assert.equal(shot.players.d.health, 100);
+    assert.equal(shot.players.d.x, 5);
+
+    const kill = room.shoot("a", { yaw: 0 }, 2000);
+    assert.equal(kill.killed, true);
+    assert.equal(kill.players.a.score, 1);
+    assert.equal(kill.players.b.health, 100);
+    assert.equal(kill.players.c.health, 100);
+    assert.equal(kill.players.c.z, -7);
+    assert.equal(kill.players.d.x, 5);
+    assert.ok(Math.hypot(kill.players.b.x, kill.players.b.z + 3) > 1);
+});
+
 test("a player behind the shooter is not hit", () => {
     const room = createRoom(world);
     room.join("a");

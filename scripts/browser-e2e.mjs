@@ -32,6 +32,7 @@ const browser = await puppeteer.launch({
         "--use-gl=angle",
         "--enable-webgl",
         "--ignore-gpu-blocklist",
+        "--disable-features=WebRtcHideLocalIpsWithMdns",
         "--no-sandbox",
         "--disable-dev-shm-usage",
     ],
@@ -49,23 +50,48 @@ function watch(page, name) {
 
 async function open(name) {
     const page = await browser.newPage();
+    page.setDefaultTimeout(60000);
     watch(page, name);
-    await page.setViewport({ width: 1100, height: 700 });
+    await page.setViewport({ width: 800, height: 450 });
+    await page.bringToFront();
     await page.goto(url, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.getElementById("status").textContent.includes("Connected"));
+    await page.waitForFunction(() => document.getElementById("status").textContent.includes("Connected"), { timeout: 60000 });
     return page;
+}
+
+async function playerCount(page, count) {
+    await page.waitForFunction(
+        (expected) => document.getElementById("players").textContent === `Players ${expected}`,
+        { timeout: 60000 },
+        count
+    );
 }
 
 try {
     const pageA = await open("A");
-    const idsAfterA = Object.keys(room.snapshot());
-    assert(idsAfterA.length === 1, `expected 1 player after first join, saw ${idsAfterA.length}`);
-    const idA = idsAfterA[0];
-
     const pageB = await open("B");
-    const idB = Object.keys(room.snapshot()).find((id) => id !== idA);
-    assert(idB, "second player did not join");
-    await pageA.waitForFunction(() => document.getElementById("players").textContent === "Players 2");
+    const pageC = await open("C");
+    const pageD = await open("D");
+    const poseOf = (page) => page.evaluate(() => window.__view.pose());
+    const poseA = await poseOf(pageA);
+    const poseB = await poseOf(pageB);
+    const poseC = await poseOf(pageC);
+    const poseD = await poseOf(pageD);
+    assert(poseA.host && !poseB.host && !poseC.host && !poseD.host, "expected one host and three guests");
+    assert(Object.keys(room.snapshot()).length === 0, "peer mode stored the match on the server");
+    assert(Math.abs(poseA.z - 6) < 0.2, `host did not spawn on the south point: ${poseA.z}`);
+    assert(Math.abs(poseB.z + 6) < 0.2, `second player did not spawn across the lane: ${poseB.z}`);
+    const separated = [poseA, poseB, poseC, poseD];
+    for (let i = 0; i < separated.length; i += 1) {
+        for (let j = i + 1; j < separated.length; j += 1) {
+            const gap = Math.hypot(separated[i].x - separated[j].x, separated[i].z - separated[j].z);
+            assert(gap >= 1.5, `spawns overlapped: ${gap}`);
+        }
+    }
+    await playerCount(pageA, 4);
+    await playerCount(pageB, 4);
+    await playerCount(pageC, 4);
+    await playerCount(pageD, 4);
     const radarInk = await pageA.waitForFunction(() => {
         const canvas = document.getElementById("radar");
         if (!canvas) return false;
@@ -77,9 +103,9 @@ try {
         return ink > 40 ? ink : false;
     });
     assert(await radarInk.jsonValue() > 40, "the courtyard radar did not draw");
-    await pageB.waitForFunction(() => document.getElementById("players").textContent === "Players 2");
-    const board = await pageA.$eval("#scoreboard", (element) => element.textContent);
-    assert(board.includes("Cadet"), `scoreboard did not list a name: ${board}`);
+    const board = await pageC.$$eval("#scoreboard li", (rows) => rows.map((row) => row.textContent));
+    assert(board.length === 4, `scoreboard did not list four players: ${board.join(" | ")}`);
+    assert(board.every((row) => row.includes("Cadet")), `scoreboard did not list a name: ${board.join(" | ")}`);
     assert(await pageA.$("#name-gate"), "name form is missing");
     const kitCount = await pageA.evaluate(() => document.body.innerHTML.includes("medkits"));
     assert(kitCount, "help text does not mention medkits");
@@ -93,42 +119,61 @@ try {
     assert(webgl, "WebGL context was not created");
 
     await pageA.bringToFront();
-    const start = room.get(idA);
+    const start = await poseOf(pageA);
     await pageA.keyboard.down("KeyW");
     await waitFor(async () => {
-        const now = room.get(idA);
-        return now && start.z - now.z > 0.6;
+        const now = await poseOf(pageA);
+        return start.z - now.z > 0.6;
     }, "player A to walk forward");
     await pageA.keyboard.up("KeyW");
-    const walked = room.get(idA);
+    const walked = await poseOf(pageA);
     assert(Math.abs(walked.x - start.x) < 1.5, `strafe while walking forward: ${walked.x}`);
 
-    await pageB.waitForFunction(() => document.getElementById("players").textContent === "Players 2");
+    await pageB.bringToFront();
+    await waitFor(async () => {
+        const pose = await poseOf(pageB);
+        const remote = pose.remotes.find((item) => item.id === start.id);
+        return remote && start.z - remote.z > 0.4;
+    }, "player B to see A move", 15000);
+    await pageA.bringToFront();
+    await playerCount(pageB, 4);
 
     await pageA.keyboard.down("KeyS");
-    await waitFor(async () => room.get(idA).z > walked.z + 0.4, "player A to walk back toward the spawn line");
+    await waitFor(async () => (await poseOf(pageA)).z > walked.z + 0.4, "player A to walk back toward the spawn line");
     await pageA.keyboard.up("KeyS");
 
     await pageA.keyboard.press("Space");
-    await waitFor(async () => room.get(idB).health === 50, "the first shot to land");
-    const healthMid = await pageB.$eval("#health-label", (element) => element.textContent);
-    assert(healthMid === "Health 50", `target HUD health after first hit: ${healthMid}`);
+    await waitFor(async () => (await pageB.$eval("#health-label", (element) => element.textContent)) === "Health 50", "the first shot to land", 20000);
+    assert((await pageC.$eval("#health-label", (element) => element.textContent)) === "Health 100", "bystander C took damage");
+    assert((await pageD.$eval("#health-label", (element) => element.textContent)) === "Health 100", "bystander D took damage");
 
     await new Promise((resolve) => setTimeout(resolve, 400));
     await pageA.keyboard.press("Space");
-    await waitFor(async () => room.get(idA).score === 1, "the second shot to score");
-    await pageA.waitForFunction(() => document.getElementById("score").textContent === "Score 1 / 5");
+    await waitFor(async () => (await pageA.$eval("#score", (element) => element.textContent)) === "Score 1 / 5", "the second shot to score", 20000);
     const feed = await pageA.$eval("#feed", (element) => element.textContent);
     assert(feed.includes("tagged"), `kill feed missing the tag: ${feed}`);
+    const feedC = await pageC.$eval("#feed", (element) => element.textContent);
+    const feedD = await pageD.$eval("#feed", (element) => element.textContent);
+    assert(feedC.includes("tagged"), `bystander C missed the tag: ${feedC}`);
+    assert(feedD.includes("tagged"), `bystander D missed the tag: ${feedD}`);
     await pageB.waitForFunction(() => document.getElementById("health-label").textContent === "Health 100");
-    assert(room.get(idB).health === 100, "respawn did not restore health");
+    assert((await pageC.$eval("#health-label", (element) => element.textContent)) === "Health 100", "bystander C health changed on the tag");
+    const boardAfter = await pageD.$$eval("#scoreboard li", (rows) => rows.map((row) => row.textContent));
+    assert(boardAfter.length === 4, `scoreboard lost a player: ${boardAfter.join(" | ")}`);
+    assert(boardAfter.some((row) => row.endsWith("  1")), `score did not reach the fourth client: ${boardAfter.join(" | ")}`);
+    assert(await pageC.$eval("#score", (element) => element.textContent) === "Score 0 / 5", "bystander score changed");
+    assert(Object.keys(room.snapshot()).length === 0, "the server took over the peer match");
 
+    await pageD.close();
+    await playerCount(pageA, 3);
+    await playerCount(pageC, 3);
+    await pageC.close();
+    await playerCount(pageA, 2);
     await pageB.close();
-    await waitFor(async () => room.get(idB) === null, "player B to disconnect");
-    await pageA.waitForFunction(() => document.getElementById("players").textContent === "Players 1");
+    await playerCount(pageA, 1);
 
     assert(problems.length === 0, `browser problems:\n${problems.join("\n")}`);
-    console.log("Browser end-to-end passed: join, move, shoot, score, respawn, disconnect, no console errors.");
+    console.log("Browser end-to-end passed: four clients joined one session, moved, tagged, scored, respawned, and left, with no console errors.");
 } finally {
     await browser.close();
     io.close();

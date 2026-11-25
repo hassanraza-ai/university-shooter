@@ -2,6 +2,7 @@ import * as THREE from "/vendor/three/build/three.module.js";
 import { aimDirection, resolveMove } from "/physics.js";
 import { radarPoint } from "/radar.js";
 import { createCourtyard } from "/scenery.js";
+import { createNet } from "/net.js";
 
 const world = await fetch("/world.json").then((response) => {
     if (!response.ok) throw new Error("Could not load world.json");
@@ -174,8 +175,8 @@ function upsertRemote(id, state) {
         scene.add(mesh);
     }
     const distance = Math.hypot((state.x || 0) - mesh.position.x, (state.z || 0) - mesh.position.z);
-    mesh.userData.goal = { x: state.x, z: state.z, yaw: state.yaw || 0 };
-    if (!mesh.userData.seen || distance > 4) {
+    mesh.userData.goal = { x: state.x, z: state.z, yaw: Number.isFinite(state.yaw) ? state.yaw : 0 };
+    if (!mesh.userData.seen || distance > 1.25) {
         mesh.position.set(state.x, world.playerY, state.z);
         mesh.rotation.y = state.yaw || 0;
         mesh.userData.seen = true;
@@ -193,15 +194,20 @@ function upsertRemote(id, state) {
 
 function removeRemote(id) {
     const mesh = remotes.get(id);
-    if (!mesh) return;
+    roster.delete(id);
+    if (!mesh) {
+        updateHud();
+        return;
+    }
     scene.remove(mesh);
     mesh.traverse((child) => {
-        if (!child.material) return;
-        if (child.material.map) child.material.map.dispose();
-        child.material.dispose();
+        const materials = child.material == null ? [] : [].concat(child.material);
+        for (const material of materials) {
+            if (child.isSprite && material.map) material.map.dispose();
+            material.dispose();
+        }
     });
     remotes.delete(id);
-    roster.delete(id);
     updateHud();
 }
 
@@ -231,62 +237,72 @@ if (typeof io !== "function") {
     throw new Error("socket.io client failed to load");
 }
 
-const socket = io();
+const mode = new URLSearchParams(location.search).get("mode") === "server" ? "server" : "peer";
+const net = createNet({ mode, world });
 
-socket.on("connect", () => {
-    selfId = socket.id;
-    setStatus("Connected. Find another player and tag them.");
+net.on("self", (id) => {
+    selfId = id;
 });
 
-socket.on("currentPlayers", (players) => {
-    for (const [id, state] of Object.entries(players)) {
-        if (id === socket.id) placeSelf(state, true);
+net.on("currentPlayers", (players) => {
+    const live = new Set(Object.keys(players || {}));
+    for (const id of [...remotes.keys()]) {
+        if (!live.has(id)) removeRemote(id);
+    }
+    for (const id of [...roster.keys()]) {
+        if (!live.has(id)) roster.delete(id);
+    }
+    for (const [id, state] of Object.entries(players || {})) {
+        if (id === selfId) placeSelf(state, true);
         else upsertRemote(id, state);
     }
     ready = true;
     updateHud();
+    const where = net.host ? " You are the host." : "";
+    setStatus(`Connected.${where} Find another player and tag them.`);
 });
 
-socket.on("newPlayer", (data) => {
-    if (!data || data.id === socket.id) return;
+net.on("newPlayer", (data) => {
+    if (!data || data.id === selfId) return;
     upsertRemote(data.id, data.state || data.position);
 });
 
-socket.on("playerMoved", (data) => {
-    if (!data || data.id === socket.id || !data.position) return;
+net.on("playerMoved", (data) => {
+    if (!data || data.id === selfId || !data.position) return;
     upsertRemote(data.id, data.position);
 });
 
-socket.on("playerState", (state) => {
+net.on("playerState", (state) => {
     placeSelf(state, false);
 });
 
-socket.on("playerNamed", (data) => {
+net.on("playerNamed", (data) => {
     if (!data || !data.state) return;
-    if (data.id === socket.id) placeSelf(data.state, false);
+    if (data.id === selfId) placeSelf(data.state, false);
     else upsertRemote(data.id, data.state);
 });
 
-socket.on("pickups", (list) => {
+net.on("pickups", (list) => {
     for (const pickup of list || []) {
         const mesh = kitMeshes.get(pickup.id);
         if (mesh) mesh.visible = pickup.ready;
     }
 });
 
-socket.on("removePlayer", (id) => {
+net.on("removePlayer", (id) => {
     if (typeof id === "string") removeRemote(id);
 });
 
-socket.on("shot", (shot) => {
+net.on("shot", (shot) => {
     addTracer(shot);
     if (shot.players) {
         for (const [id, state] of Object.entries(shot.players)) {
-            if (id === socket.id) placeSelf(state, shot.killed && shot.hitId === socket.id);
+            const respawned = Boolean(shot.winner) || (shot.killed && shot.hitId === id);
+            if (id === selfId) placeSelf(state, respawned);
             else upsertRemote(id, state);
         }
     }
-    if (shot.shooterId === socket.id) tone(shot.heavy ? 180 : (shot.hitId ? 680 : 420), shot.heavy ? 0.14 : 0.08, "square", 0.04);
+    if (shot.shooterId === selfId) tone(shot.heavy ? 180 : (shot.hitId ? 680 : 420), shot.heavy ? 0.14 : 0.08, "square", 0.04);
     if (shot.hitId && shot.players) {
         const shooterName = shot.players[shot.shooterId]?.name || "Cadet";
         const targetName = shot.players[shot.hitId]?.name || "Cadet";
@@ -296,12 +312,12 @@ socket.on("shot", (shot) => {
         feed.prepend(item);
         while (feed.children.length > 4) feed.lastChild.remove();
     }
-    if (shot.hitId === socket.id) {
+    if (shot.hitId === selfId) {
         tone(140, 0.16, "sawtooth", 0.05);
         hurt.classList.add("show");
         setTimeout(() => hurt.classList.remove("show"), 180);
         setStatus(shot.killed ? "Tagged. Back in the courtyard." : "Hit.");
-    } else if (shot.shooterId === socket.id && shot.hitId) {
+    } else if (shot.shooterId === selfId && shot.hitId) {
         crosshair.classList.add("landed");
         setTimeout(() => crosshair.classList.remove("landed"), 120);
         setStatus(shot.killed ? "Tag. They are back at a spawn." : "Hit.");
@@ -317,10 +333,12 @@ socket.on("shot", (shot) => {
     }
 });
 
-socket.on("disconnect", () => {
+net.on("disconnect", () => {
     ready = false;
-    setStatus("Disconnected from the server.");
+    setStatus("Disconnected from the match.");
 });
+
+net.start();
 
 function fire() {
     if (!ready) return;
@@ -333,13 +351,13 @@ function fire() {
     setTimeout(() => {
         muzzle.visible = false;
     }, 60);
-    socket.emit("shoot", { yaw });
+    net.send("shoot", { yaw });
 }
 
 document.getElementById("name-gate").addEventListener("submit", (event) => {
     event.preventDefault();
     ensureAudio();
-    socket.emit("name", document.getElementById("name-input").value);
+    net.send("name", document.getElementById("name-input").value);
     event.currentTarget.hidden = true;
 });
 
@@ -523,7 +541,7 @@ function animate(now) {
         if (movedEnough && now - lastSent > 50) {
             lastSent = now;
             lastPacket = packet;
-            socket.emit("move", packet);
+            net.send("move", packet);
         }
     }
 
@@ -571,6 +589,26 @@ function animate(now) {
     player.userData.animate?.(dt, bobbing);
     composer.render();
 }
+
+window.__view = {
+    pose() {
+        return {
+            id: selfId,
+            host: net.host,
+            x: player.position.x,
+            z: player.position.z,
+            health,
+            score,
+            ready,
+            remotes: [...remotes.entries()].map(([id, mesh]) => ({
+                id,
+                x: mesh.position.x,
+                z: mesh.position.z,
+                health: mesh.userData.health,
+            })),
+        };
+    },
+};
 
 updateHud();
 animate(previous);

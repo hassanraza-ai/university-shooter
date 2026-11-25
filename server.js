@@ -19,8 +19,41 @@ export function createGameServer() {
     app.use(express.static(path.join(__dirname, "shared")));
     app.use("/vendor/three", express.static(path.join(__dirname, "node_modules/three")));
 
+    let hostId = null;
+
     io.on("connection", (socket) => {
-        console.log(`Player connected: ${socket.id}`);
+        const mode = socket.handshake.query.mode === "server" ? "server" : "peer";
+        console.log(`Player connected: ${socket.id} (${mode})`);
+
+        if (mode === "peer") {
+            socket.on("peer-hello", () => {
+                if (!hostId) {
+                    hostId = socket.id;
+                    socket.emit("peer-role", { role: "host" });
+                    return;
+                }
+                socket.emit("peer-role", { role: "guest", hostId });
+            });
+            socket.on("peer-signal", (message) => {
+                if (!message || typeof message.to !== "string") return;
+                io.to(message.to).emit("peer-signal", {
+                    from: socket.id,
+                    description: message.description || null,
+                    candidate: message.candidate || null,
+                });
+            });
+            socket.on("disconnect", () => {
+                console.log(`Player disconnected: ${socket.id}`);
+                if (socket.id === hostId) {
+                    hostId = null;
+                    socket.broadcast.emit("peer-closed");
+                    return;
+                }
+                if (hostId) io.to(hostId).emit("peer-left", { id: socket.id });
+            });
+            return;
+        }
+
         room.join(socket.id);
         socket.emit("currentPlayers", room.snapshot());
         socket.emit("pickups", room.pickupSnapshot(Date.now()));
