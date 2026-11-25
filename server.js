@@ -14,6 +14,8 @@ export function createGameServer() {
     const io = new Server(server);
     const world = loadWorld();
     const room = createRoom(world);
+    room.enterLobby();
+    let matchHostId = null;
 
     app.use(express.static(path.join(__dirname, "public")));
     app.use(express.static(path.join(__dirname, "shared")));
@@ -54,9 +56,11 @@ export function createGameServer() {
             return;
         }
 
+        if (!matchHostId) matchHostId = socket.id;
         room.join(socket.id);
         socket.emit("currentPlayers", room.snapshot());
         socket.emit("pickups", room.pickupSnapshot(Date.now()));
+        socket.emit("phase", room.phaseInfo());
         socket.broadcast.emit("newPlayer", {
             id: socket.id,
             position: room.get(socket.id),
@@ -84,15 +88,35 @@ export function createGameServer() {
             if (result.collected.length > 0) io.emit("pickups", room.pickupSnapshot(now));
         });
 
+        socket.on("start", (options) => {
+            if (socket.id !== matchHostId) return;
+            const requested = Number(options?.delay);
+            const delay = Number.isFinite(requested) ? Math.max(0, Math.min(3000, requested)) : 3000;
+            room.beginCountdown(Date.now(), delay);
+            if (delay === 0) room.tick(Date.now());
+            io.emit("phase", room.phaseInfo());
+        });
+
+        socket.on("rematch", () => {
+            if (socket.id !== matchHostId) return;
+            room.rematch(Date.now());
+            io.emit("phase", room.phaseInfo());
+        });
+
         socket.on("shoot", (data) => {
             const shot = room.shoot(socket.id, data, Date.now());
             if (!shot || shot.rejected) return;
             io.emit("shot", shot);
+            if (shot.winner) io.emit("phase", room.phaseInfo());
         });
 
         socket.on("disconnect", () => {
             console.log(`Player disconnected: ${socket.id}`);
             room.leave(socket.id);
+            if (socket.id === matchHostId) {
+                const next = Object.keys(room.snapshot())[0];
+                matchHostId = next || null;
+            }
             io.emit("removePlayer", socket.id);
         });
     });

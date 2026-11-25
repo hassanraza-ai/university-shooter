@@ -22,13 +22,14 @@ test("movement stops at a building instead of passing through it", () => {
 });
 
 test("the fence stops you inside the courtyard", () => {
-    const next = resolveMove(world, 20, 0, 5, 0);
-    assert.ok(next.x < 22);
+    const east = world.buildings.find((building) => building.name === "Fence" && building.x > 0 && building.d > building.w);
+    const next = resolveMove(world, east.x - 2.4, 0, 5, 0);
+    assert.ok(next.x < east.x);
     assert.equal(collides(world, next.x, next.z), false);
 });
 
 test("movement stops at the arena edge", () => {
-    const next = resolveMove(world, 23.4, 0, 5, 0);
+    const next = resolveMove(world, world.arena.max - 0.6, 0, 5, 0);
     assert.ok(next.x <= world.arena.max - world.playerRadius);
 });
 

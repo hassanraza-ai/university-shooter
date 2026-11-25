@@ -8,6 +8,15 @@ function once(socket, event) {
     return new Promise((resolve) => socket.once(event, resolve));
 }
 
+async function openPlay(socket, room) {
+    socket.emit("start", { delay: 0 });
+    const deadline = Date.now() + 1000;
+    while (room.phaseInfo().phase !== "play" && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.equal(room.phaseInfo().phase, "play");
+}
+
 function connect(url) {
     const socket = ioClient(url, { transports: ["websocket"], query: { mode: "server" } });
     const players = once(socket, "currentPlayers");
@@ -74,6 +83,7 @@ test("two browsers can see each other move, shoot, and leave", async () => {
 
         room.place(first.socket.id, { x: 0, z: 0, yaw: 0 });
         room.place(second.socket.id, { x: 0, z: -4, yaw: 0 });
+        await openPlay(first.socket, room);
         const shotPromise = once(second.socket, "shot");
         first.socket.emit("shoot", { yaw: 0 });
         const shot = await shotPromise;
@@ -146,6 +156,7 @@ test("four players share one session, and a bystander stays in sync", async () =
         room.place(ids[1], { x: 0, z: -3, yaw: 0 });
         room.place(ids[2], { x: 0, z: -7, yaw: 0 });
         room.place(ids[3], { x: 5, z: 0, yaw: 0 });
+        await openPlay(clients[0], room);
         const shots = clients.map((socket) => once(socket, "shot"));
         clients[0].emit("shoot", { yaw: 0 });
         const results = await Promise.all(shots);

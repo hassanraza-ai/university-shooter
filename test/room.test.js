@@ -218,6 +218,20 @@ test("a shot tags the nearest player and leaves the others where they are", () =
     assert.ok(Math.hypot(kill.players.b.x, kill.players.b.z + 3) > 1);
 });
 
+test("the lobby blocks shots until the host starts", () => {
+    const room = createRoom(world);
+    room.enterLobby();
+    room.join("a");
+    room.join("b");
+    room.place("a", { x: 0, z: 0, yaw: 0 });
+    room.place("b", { x: 0, z: -4, yaw: 0 });
+    assert.equal(room.shoot("a", { yaw: 0 }, 1000).rejected, true);
+    room.beginCountdown(1000, 0);
+    assert.equal(room.tick(1000), true);
+    assert.equal(room.phaseInfo().phase, "play");
+    assert.equal(room.shoot("a", { yaw: 0 }, 1000).hitId, "b");
+});
+
 test("a look is stored and unknown values are replaced", () => {
     const room = createRoom(world);
     room.join("a");

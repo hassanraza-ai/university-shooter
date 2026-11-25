@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000 in as many browser windows as you want. The first window hosts the match and the others connect to it peer-to-peer. Add `?mode=server` if you want the Node process to run the match instead. What still has to be hosted, including signaling, STUN, and TURN, is in [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
+Open http://localhost:3000. Choose Play, set your look, and wait in the lobby. The first window is the host and starts the match. The others connect peer-to-peer. Add `?mode=server` if you want the Node process to run the match instead. What still has to be hosted, including signaling, STUN, and TURN, is in [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
 
 | Action | Control |
 | --- | --- |

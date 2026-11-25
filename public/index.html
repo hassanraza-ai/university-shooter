@@ -15,7 +15,52 @@
     }
     </script>
 </head>
-<body>
+<body data-phase="menu">
+    <section id="screen-menu" class="screen">
+        <h1>University Shooter</h1>
+        <p>University of Swabi</p>
+        <button id="menu-play" type="button">Play</button>
+        <button id="menu-settings" type="button">Settings</button>
+        <button id="menu-controls" type="button">Controls</button>
+        <button id="menu-credits" type="button">Credits</button>
+    </section>
+    <section id="screen-controls" class="screen" hidden>
+        <h2>How to play</h2>
+        <p>Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots. Esc pauses. The corner map shows players and pickups. Red boxes are medkits. The blue box is a heavy shot. First to 5 tags wins.</p>
+        <button id="controls-back" type="button">Back</button>
+    </section>
+    <section id="screen-credits" class="screen" hidden>
+        <h2>Credits</h2>
+        <p>Campus layout follows University of Swabi's published blocks: administration, academic, examination, hostel, plus a library, cafeteria, and sports ground. Buildings are a typical Pakistani public-university form. Courtyard art is CC0 from Poly Haven. The player is CC0 from Quaternius. Sounds are synthesized in the browser.</p>
+        <button id="credits-back" type="button">Back</button>
+    </section>
+    <section id="screen-lobby" class="screen" hidden>
+        <h2>Lobby</h2>
+        <ul id="lobby-list"></ul>
+        <button id="lobby-start" type="button" hidden>Start match</button>
+        <p id="lobby-wait">Waiting for the host to start.</p>
+        <button id="lobby-leave" type="button">Leave</button>
+    </section>
+    <section id="screen-countdown" class="screen" hidden>
+        <p id="count-num">3</p>
+    </section>
+    <section id="screen-pause" class="screen" hidden>
+        <h2>Paused</h2>
+        <button id="pause-resume" type="button">Resume</button>
+        <button id="pause-settings" type="button">Settings</button>
+        <button id="pause-leave" type="button">Leave</button>
+    </section>
+    <section id="screen-results" class="screen" hidden>
+        <h2 id="results-title">Match over</h2>
+        <ol id="results-list"></ol>
+        <button id="results-rematch" type="button" hidden>Rematch</button>
+        <button id="results-menu" type="button">Back to menu</button>
+    </section>
+    <section id="screen-left" class="screen" hidden>
+        <h2>The host left</h2>
+        <p>The match ended because the host disconnected.</p>
+        <button id="left-menu" type="button">Back to menu</button>
+    </section>
     <div id="hud">
         <div id="health">
             <span id="health-label">Health 100</span>
@@ -44,7 +89,7 @@
             <button id="touch-shoot" type="button">Shoot</button>
         </div>
     </div>
-    <form id="name-gate" onsubmit="event.preventDefault()">
+    <form id="name-gate" hidden onsubmit="event.preventDefault()">
         <div class="gate-row">
             <label for="name-input">Name</label>
             <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="Cadet">

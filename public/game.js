@@ -112,6 +112,7 @@ function updateHud() {
     weaponEl.textContent = heavyShots > 0 ? `Heavy ${heavyShots}` : (weaponNames[look.weapon] || "Rifle");
     playersEl.textContent = `Players ${remotes.size + 1}`;
     renderBoard();
+    if (matchPhase === "lobby") renderLobby();
 }
 
 function makeLabel(text) {
@@ -334,9 +335,13 @@ net.on("currentPlayers", (players) => {
     }
     ready = true;
     updateHud();
+    renderLobby();
+    if (matchPhase === "menu" || matchPhase === "customize") showScreen("lobby");
     const where = net.host ? " You are the host." : "";
     setStatus(`Connected.${where} Find another player and tag them.`);
 });
+
+net.on("phase", applyPhase);
 
 net.on("newPlayer", (data) => {
     if (!data || data.id === selfId) return;
@@ -416,23 +421,87 @@ net.on("shot", (shot) => {
         setTimeout(() => crosshair.classList.remove("landed"), 120);
         setStatus(shot.killed ? "Tag. They are back at a spawn." : "Hit.");
     }
-    if (shot.winner) {
-        const banner = document.getElementById("winner");
-        banner.hidden = false;
-        banner.textContent = `${shot.winner.name} wins ${shot.winner.score} to nothing. New match.`;
-        setTimeout(() => {
-            banner.hidden = true;
-        }, 4000);
-    }
+    if (shot.winner) showResults({ winner: shot.winner, standings: shot.standings });
 });
 
 net.on("disconnect", () => {
     ready = false;
+    if (leaving) {
+        leaving = false;
+        return;
+    }
+    if (matchPhase === "menu") return;
     setStatus("Disconnected from the match.");
+    showScreen("left");
 });
 
 let announced = false;
 let pendingName = "";
+let matchPhase = "menu";
+let leaving = false;
+let countdownEnds = 0;
+
+function showScreen(name) {
+    matchPhase = name;
+    document.body.dataset.phase = name === "customize" ? "menu" : name;
+    for (const id of ["menu", "controls", "credits", "lobby", "countdown", "pause", "results", "left"]) {
+        const screen = document.getElementById(`screen-${id}`);
+        if (screen) screen.hidden = id !== name;
+    }
+    if (name !== "customize") nameGate.hidden = true;
+    if (name === "lobby") renderLobby();
+}
+
+function renderLobby() {
+    const list = document.getElementById("lobby-list");
+    if (!list) return;
+    list.replaceChildren();
+    for (const [, state] of roster) {
+        const item = document.createElement("li");
+        const weapon = state.look && state.look.weapon ? state.look.weapon : "rifle";
+        item.textContent = `${state.name || "Cadet"} · ${weapon}`;
+        list.append(item);
+    }
+    const start = document.getElementById("lobby-start");
+    const wait = document.getElementById("lobby-wait");
+    if (start) start.hidden = !net.host;
+    if (wait) wait.hidden = !!net.host;
+}
+
+function showResults(info) {
+    const winner = info && info.winner;
+    document.getElementById("results-title").textContent = winner ? `${winner.name} wins` : "Match over";
+    const list = document.getElementById("results-list");
+    list.replaceChildren();
+    for (const row of (info && info.standings) || []) {
+        const item = document.createElement("li");
+        item.textContent = `${row.name}  ${row.score}`;
+        list.append(item);
+    }
+    document.getElementById("results-rematch").hidden = !net.host;
+    showScreen("results");
+}
+
+function leaveMatch() {
+    leaving = true;
+    if (document.pointerLockElement) document.exitPointerLock();
+    net.stop();
+    for (const id of [...remotes.keys()]) removeRemote(id);
+    roster.clear();
+    ready = false;
+    announced = false;
+    showScreen("menu");
+}
+
+function applyPhase(info) {
+    if (!info || !info.phase) return;
+    countdownEnds = info.countdownEnds || 0;
+    if (info.phase === "results") {
+        showResults(info);
+        return;
+    }
+    if (info.phase === "lobby" || info.phase === "countdown" || info.phase === "play") showScreen(info.phase);
+}
 
 function choiceGroup(containerId, choices, field, paint) {
     const container = document.getElementById(containerId);
@@ -475,6 +544,43 @@ nameGate.addEventListener("submit", (event) => {
     player.userData.applyLook(look, false);
     nameGate.hidden = true;
     net.start();
+});
+
+document.getElementById("menu-play").addEventListener("click", () => {
+    playClick();
+    showScreen("customize");
+    nameGate.hidden = false;
+});
+document.getElementById("menu-settings").addEventListener("click", () => {
+    playClick();
+    settings.hidden = false;
+});
+document.getElementById("menu-controls").addEventListener("click", () => {
+    playClick();
+    showScreen("controls");
+});
+document.getElementById("menu-credits").addEventListener("click", () => {
+    playClick();
+    showScreen("credits");
+});
+document.getElementById("controls-back").addEventListener("click", () => showScreen("menu"));
+document.getElementById("credits-back").addEventListener("click", () => showScreen("menu"));
+document.getElementById("lobby-start").addEventListener("click", () => {
+    playClick();
+    net.send("start");
+});
+document.getElementById("lobby-leave").addEventListener("click", leaveMatch);
+document.getElementById("pause-resume").addEventListener("click", () => showScreen("play"));
+document.getElementById("pause-settings").addEventListener("click", () => {
+    settings.hidden = false;
+});
+document.getElementById("pause-leave").addEventListener("click", leaveMatch);
+document.getElementById("results-rematch").addEventListener("click", () => net.send("rematch"));
+document.getElementById("results-menu").addEventListener("click", leaveMatch);
+document.getElementById("left-menu").addEventListener("click", () => {
+    leaving = true;
+    net.stop();
+    showScreen("menu");
 });
 
 const settings = document.getElementById("settings");
@@ -546,7 +652,7 @@ for (const input of [qualityInput, daylightInput, sensitivityInput, volumeInput,
 }
 
 function fire() {
-    if (!ready) return;
+    if (!ready || matchPhase !== "play") return;
     const now = performance.now();
     const cooldown = heavyShots > 0 ? world.heavyCooldownMs : world.shotCooldownMs;
     if (now - lastShot < cooldown) return;
@@ -607,6 +713,10 @@ document.addEventListener("keydown", (event) => {
     if (event.code === "Space") {
         event.preventDefault();
         fire();
+    }
+    if (event.key === "Escape") {
+        if (matchPhase === "play") showScreen("pause");
+        else if (matchPhase === "pause") showScreen("play");
     }
     if (event.key.startsWith("Arrow")) event.preventDefault();
 });
@@ -695,7 +805,7 @@ function animate(now) {
     previous = now;
     let bobbing = false;
 
-    if (ready) {
+    if (ready && matchPhase === "play") {
         yaw += touch.turn * world.turnSpeed * dt;
         if (pressed("q") || pressed("Q")) yaw -= world.turnSpeed * dt;
         if (pressed("e") || pressed("E")) yaw += world.turnSpeed * dt;
@@ -813,6 +923,13 @@ function animate(now) {
         statusUntil = 0;
     }
 
+    if (matchPhase === "countdown") {
+        const left = Math.max(0, Math.ceil((countdownEnds - Date.now()) / 1000));
+        const count = document.getElementById("count-num");
+        if (count) count.textContent = left > 0 ? String(left) : "Go";
+    }
+    if (net.host) net.advance(Date.now());
+
     player.userData.animate?.(dt, bobbing);
     composer.render();
 }
@@ -838,4 +955,5 @@ window.__view = {
 };
 
 updateHud();
+document.body.dataset.ui = "ready";
 animate(previous);

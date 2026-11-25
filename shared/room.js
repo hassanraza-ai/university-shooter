@@ -38,6 +38,10 @@ function publicState(player) {
 export function createRoom(world) {
     const players = new Map();
     let spawnCursor = 0;
+    let phase = "play";
+    let countdownEnds = 0;
+    let lastWinner = null;
+    let standings = [];
     const kits = new Map((world.pickups || []).map((pickup) => [pickup.id, { ...pickup, readyAt: 0 }]));
 
     function pickSpawn() {
@@ -202,9 +206,55 @@ export function createRoom(world) {
         player.respawnedAt = now;
     }
 
+    function phaseInfo() {
+        return {
+            phase,
+            countdownEnds,
+            winner: lastWinner,
+            standings,
+            players: snapshot(),
+        };
+    }
+
+    function enterLobby() {
+        phase = "lobby";
+        lastWinner = null;
+        countdownEnds = 0;
+        return phaseInfo();
+    }
+
+    function beginCountdown(now, delay) {
+        if (phase !== "lobby" && phase !== "results") return null;
+        const wait = Math.max(0, Number(delay) || 0);
+        phase = wait === 0 ? "countdown" : "countdown";
+        countdownEnds = now + wait;
+        return phaseInfo();
+    }
+
+    function tick(now) {
+        if (phase !== "countdown" || now < countdownEnds) return false;
+        phase = "play";
+        return true;
+    }
+
+    function rematch(now) {
+        phase = "lobby";
+        lastWinner = null;
+        standings = [];
+        countdownEnds = 0;
+        for (const player of players.values()) {
+            player.score = 0;
+            player.health = world.maxHealth;
+            player.heavyShots = 0;
+            respawn(player, now);
+        }
+        return phaseInfo();
+    }
+
     function shoot(id, data, now) {
         const shooter = players.get(id);
         if (!shooter) return null;
+        if (phase !== "play") return { rejected: true };
         if (data && Number.isFinite(Number(data.yaw))) shooter.yaw = normalizeYaw(Number(data.yaw));
         const heavy = shooter.heavyShots > 0;
         const cooldown = heavy ? (world.heavyCooldownMs || 800) : world.shotCooldownMs;
@@ -225,7 +275,12 @@ export function createRoom(world) {
         }
         let winner = null;
         if (killed && shooter.score >= (world.scoreToWin || 5)) {
+            standings = [...players.entries()]
+                .map(([playerId, player]) => ({ id: playerId, name: player.name, score: player.score }))
+                .sort((left, right) => right.score - left.score || left.name.localeCompare(right.name));
             winner = { id, name: shooter.name, score: shooter.score };
+            lastWinner = winner;
+            phase = "results";
             for (const player of players.values()) {
                 player.score = 0;
                 player.health = world.maxHealth;
@@ -240,10 +295,14 @@ export function createRoom(world) {
             hitId: hit ? hit.id : null,
             killed,
             winner,
+            standings,
             heavy,
             players: snapshot(),
         };
     }
 
-    return { join, leave, snapshot, get, place, move, shoot, rename, setLook, pickupSnapshot };
+    return {
+        join, leave, snapshot, get, place, move, shoot, rename, setLook, pickupSnapshot,
+        enterLobby, beginCountdown, tick, rematch, phaseInfo,
+    };
 }

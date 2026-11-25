@@ -80,10 +80,25 @@ export function createNet({ mode, world }) {
             if (result.collected.length > 0) sendAll("pickups", room.pickupSnapshot(now));
             return;
         }
+        if (type === "start") {
+            if (!isHost || id !== selfId) return;
+            const delay = 3000;
+            room.beginCountdown(Date.now(), delay);
+            sendAll("phase", room.phaseInfo());
+            setTimeout(() => advance(Date.now()), delay + 40);
+            return;
+        }
+        if (type === "rematch") {
+            if (!isHost || id !== selfId) return;
+            room.rematch(Date.now());
+            sendAll("phase", room.phaseInfo());
+            return;
+        }
         if (type === "shoot") {
             const shot = room.shoot(id, data, Date.now());
             if (!shot || shot.rejected) return;
             sendAll("shot", shot);
+            if (shot.winner) sendAll("phase", room.phaseInfo());
         }
     }
 
@@ -115,6 +130,7 @@ export function createNet({ mode, world }) {
             const snapshot = room.snapshot();
             dc.send(pack("currentPlayers", snapshot));
             dc.send(pack("pickups", room.pickupSnapshot(Date.now())));
+            dc.send(pack("phase", room.phaseInfo()));
             sendAll("newPlayer", { id: remoteId, state: snapshot[remoteId] });
         };
         dc.onmessage = (event) => {
@@ -177,7 +193,7 @@ export function createNet({ mode, world }) {
             selfId = socket.id;
             emit("self", selfId);
         });
-        for (const event of ["currentPlayers", "newPlayer", "playerMoved", "playerState", "playerNamed", "playerLook", "pickups", "removePlayer", "shot"]) {
+        for (const event of ["currentPlayers", "newPlayer", "playerMoved", "playerState", "playerNamed", "playerLook", "pickups", "removePlayer", "shot", "phase"]) {
             socket.on(event, (payload) => emit(event, payload));
         }
         socket.on("disconnect", () => emit("disconnect"));
@@ -185,6 +201,7 @@ export function createNet({ mode, world }) {
 
     function startPeerMode() {
         room = createRoom(world);
+        room.enterLobby();
         const chains = new Map();
         socket.on("connect", () => {
             selfId = socket.id;
@@ -197,6 +214,7 @@ export function createNet({ mode, world }) {
                 room.join(selfId);
                 emit("currentPlayers", room.snapshot());
                 emit("pickups", room.pickupSnapshot(Date.now()));
+                emit("phase", room.phaseInfo());
                 return;
             }
             isHost = false;
@@ -249,10 +267,31 @@ export function createNet({ mode, world }) {
         if (hostLink && hostLink.dc && hostLink.dc.readyState === "open") hostLink.dc.send(pack(type, data));
     }
 
+    function advance(now) {
+        if (!isHost || !room) return;
+        if (room.tick(now)) sendAll("phase", room.phaseInfo());
+    }
+
+    function stop() {
+        for (const link of links.values()) {
+            try { link.pc.close(); } catch { /* already closed */ }
+        }
+        links.clear();
+        if (socket) {
+            socket.disconnect();
+            socket = null;
+        }
+        isHost = false;
+        room = null;
+        selfId = null;
+    }
+
     const api = {
         on,
         start,
         send,
+        advance,
+        stop,
         get id() {
             return selfId;
         },

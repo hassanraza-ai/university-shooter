@@ -285,7 +285,7 @@ function addBuilding(building, sets, anisotropy) {
         envMapIntensity: 1.2,
     });
     const columns = Math.max(1, Math.round(building.w / 2.6));
-    const rows = Math.max(1, Math.round(wallHeight / 2.4));
+    const rows = building.simple ? 1 : Math.max(1, Math.round(wallHeight / 2.4));
     const windowW = Math.min(0.78, (building.w * 0.62) / columns);
     const windowH = Math.min(1.05, (wallHeight * 0.42) / rows);
     const frame = 0.07;
@@ -317,6 +317,7 @@ function addBuilding(building, sets, anisotropy) {
                 pane.position.set(x, y, wallZ - face * 0.06);
                 if (face < 0) pane.rotation.y = Math.PI;
                 group.add(pane);
+                if (building.simple) continue;
                 const barZ = wallZ + face * 0.05;
                 const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.04, windowH - 0.02, 0.045), frameMat);
                 mullionV.position.set(x, y, barZ);
@@ -398,7 +399,7 @@ function addBuilding(building, sets, anisotropy) {
     return group;
 }
 
-function dressCampus(scene, sets, grassSet, anisotropy) {
+function dressCampus(scene, sets, grassSet, anisotropy, edge) {
     const concrete = surfaceMaterial(sets.concrete, 2, 1, anisotropy);
     concrete.color.set(0xd9d3c7);
     const brick = surfaceMaterial(sets.brick, 1, 1, anisotropy);
@@ -451,8 +452,33 @@ function dressCampus(scene, sets, grassSet, anisotropy) {
     const gateSign = paintedSign("University of Swabi", "Main gate", 3.6, 0.62);
     gateSign.position.y = 2.55;
     gate.add(gateSign);
-    gate.position.set(0, 0, 22.15);
+    gate.position.set(0, 0, edge - 0.3);
     scene.add(gate);
+    const pitch = new THREE.Mesh(
+        new THREE.PlaneGeometry(18, 16),
+        surfaceMaterial(grassSet, 4, 4, anisotropy)
+    );
+    pitch.material.color.set(0x3d7a45);
+    pitch.rotation.x = -Math.PI / 2;
+    pitch.position.set(0, 0.035, 30);
+    pitch.receiveShadow = true;
+    scene.add(pitch);
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf4f1e8 });
+    for (const [w, d, x, z] of [[16, 0.12, 0, 30], [0.12, 14, 0, 30], [8, 0.1, -4, 26], [8, 0.1, 4, 34]]) {
+        const line = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat);
+        line.rotation.x = -Math.PI / 2;
+        line.position.set(x, 0.04, z);
+        scene.add(line);
+    }
+    const lot = new THREE.Mesh(
+        new THREE.PlaneGeometry(14, 18),
+        surfaceMaterial(sets.concrete, 3, 4, anisotropy)
+    );
+    lot.material.color.set(0x9a9a9a);
+    lot.rotation.x = -Math.PI / 2;
+    lot.position.set(-32, 0.032, 8);
+    lot.receiveShadow = true;
+    scene.add(lot);
 
     for (const [x, z] of [[5.4, 1.2], [-5.4, 1.2], [5.4, -5.2], [-5.4, -5.2], [3.6, -10.4], [-3.6, -10.4]]) {
         const planter = new THREE.Group();
@@ -527,9 +553,10 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const sets = { brick: brickSet, plaster: plasterSet, roof: roofSet, concrete: concreteSet };
 
+    const edge = Math.abs(world.buildings.find((building) => building.name === "Fence" && building.x > 0).x);
     const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(56, 56),
-        surfaceMaterial(grassSet, 10, 10, anisotropy)
+        new THREE.PlaneGeometry(edge * 2 + 8, edge * 2 + 8),
+        surfaceMaterial(grassSet, 14, 14, anisotropy)
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -608,17 +635,17 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     for (const obj of removable) obj.removeFromParent();
     const fenceFit = fitToHeight(fence, 1.15);
     const fenceGroup = new THREE.Group();
-    const span = 44;
+    const span = edge * 2 - 2;
     const step = Math.max(fenceFit.length * 0.92, 0.8);
     for (let offset = -span / 2; offset < span / 2; offset += step) {
         const sections = [
-            [offset + step / 2, -22.4, 0],
-            [offset + step / 2, 22.4, Math.PI],
-            [-22.4, offset + step / 2, Math.PI / 2],
-            [22.4, offset + step / 2, -Math.PI / 2],
+            [offset + step / 2, -edge, 0],
+            [offset + step / 2, edge, Math.PI],
+            [-edge, offset + step / 2, Math.PI / 2],
+            [edge, offset + step / 2, -Math.PI / 2],
         ];
         for (const [x, z, rotationY] of sections) {
-            if (Math.abs(z - 22.4) < 0.2 && Math.abs(x) < 2.6) continue;
+            if (Math.abs(z - edge) < 0.2 && Math.abs(x) < 2.6) continue;
             const copy = fence.clone(true);
             copy.position.x = x;
             copy.position.z = z;
@@ -673,7 +700,7 @@ export async function createCourtyard({ scene, renderer, camera, world }) {
     };
     placeModel(benchGltf, 0.82, [[4.8, 3.4, Math.PI / 2], [-4.8, -3.4, -Math.PI / 2]]);
     placeModel(lampGltf, 3.3, [[9.5, 9.2, 0], [-9.5, -9.2, 0], [9.5, -9.2, Math.PI], [-9.5, 9.2, Math.PI]]);
-    dressCampus(scene, sets, grassSet, anisotropy);
+    dressCampus(scene, sets, grassSet, anisotropy, edge);
 
     const kitMeshes = new Map();
     for (const pickup of world.pickups || []) {
