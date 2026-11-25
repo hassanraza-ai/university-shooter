@@ -218,6 +218,20 @@ test("a shot tags the nearest player and leaves the others where they are", () =
     assert.ok(Math.hypot(kill.players.b.x, kill.players.b.z + 3) > 1);
 });
 
+test("a look is stored and unknown values are replaced", () => {
+    const room = createRoom(world);
+    room.join("a");
+    const chosen = room.setLook("a", { skin: "#e0ac69", outfit: "#1e8449", weapon: "carbine" });
+    assert.equal(chosen.look.skin, "#e0ac69");
+    assert.equal(chosen.look.outfit, "#1e8449");
+    assert.equal(chosen.look.weapon, "carbine");
+    assert.equal(room.get("a").look.weapon, "carbine");
+    const cleaned = room.setLook("a", { skin: "red", outfit: "#ffffff", weapon: "rocket" });
+    assert.equal(cleaned.look.skin, "#c68642");
+    assert.equal(cleaned.look.outfit, "#1b4f72");
+    assert.equal(cleaned.look.weapon, "rifle");
+});
+
 test("a player behind the shooter is not hit", () => {
     const room = createRoom(world);
     room.join("a");

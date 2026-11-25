@@ -55,6 +55,8 @@ async function open(name) {
     await page.setViewport({ width: 800, height: 450 });
     await page.bringToFront();
     await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.getElementById("name-gate").dataset.ready === "1", { timeout: 60000 });
+    await page.click("#name-gate button");
     await page.waitForFunction(() => document.getElementById("status").textContent.includes("Connected"), { timeout: 60000 });
     return page;
 }

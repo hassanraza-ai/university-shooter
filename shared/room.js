@@ -6,6 +6,21 @@ export function cleanName(name) {
     return cleaned || null;
 }
 
+export const LOOK_CHOICES = {
+    skin: ["#8d5524", "#c68642", "#e0ac69", "#f1c27d"],
+    outfit: ["#1b4f72", "#1e8449", "#7b241c", "#6c3483"],
+    weapon: ["rifle", "carbine", "launcher"],
+};
+
+export function cleanLook(look) {
+    const source = look && typeof look === "object" ? look : {};
+    return {
+        skin: LOOK_CHOICES.skin.includes(source.skin) ? source.skin : LOOK_CHOICES.skin[1],
+        outfit: LOOK_CHOICES.outfit.includes(source.outfit) ? source.outfit : LOOK_CHOICES.outfit[0],
+        weapon: LOOK_CHOICES.weapon.includes(source.weapon) ? source.weapon : LOOK_CHOICES.weapon[0],
+    };
+}
+
 function publicState(player) {
     return {
         x: player.x,
@@ -16,6 +31,7 @@ function publicState(player) {
         score: player.score,
         name: player.name,
         heavyShots: player.heavyShots,
+        look: player.look,
     };
 }
 
@@ -59,6 +75,7 @@ export function createRoom(world) {
             health: world.maxHealth,
             score: 0,
             name: `Cadet ${String(id).slice(-4)}`,
+            look: cleanLook(null),
             heavyShots: 0,
             lastShotAt: 0,
             updatedAt: 0,
@@ -132,6 +149,13 @@ export function createRoom(world) {
         const cleaned = cleanName(name);
         if (!player || !cleaned) return null;
         player.name = cleaned;
+        return publicState(player);
+    }
+
+    function setLook(id, look) {
+        const player = players.get(id);
+        if (!player) return null;
+        player.look = cleanLook(look);
         return publicState(player);
     }
 
@@ -221,5 +245,5 @@ export function createRoom(world) {
         };
     }
 
-    return { join, leave, snapshot, get, place, move, shoot, rename, pickupSnapshot };
+    return { join, leave, snapshot, get, place, move, shoot, rename, setLook, pickupSnapshot };
 }

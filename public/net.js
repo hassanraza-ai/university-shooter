@@ -65,6 +65,12 @@ export function createNet({ mode, world }) {
             sendAll("playerNamed", { id, state });
             return;
         }
+        if (type === "look") {
+            const state = room.setLook(id, data);
+            if (!state) return;
+            sendAll("playerLook", { id, state });
+            return;
+        }
         if (type === "move") {
             const now = Date.now();
             const result = room.move(id, data, now);
@@ -171,7 +177,7 @@ export function createNet({ mode, world }) {
             selfId = socket.id;
             emit("self", selfId);
         });
-        for (const event of ["currentPlayers", "newPlayer", "playerMoved", "playerState", "playerNamed", "pickups", "removePlayer", "shot"]) {
+        for (const event of ["currentPlayers", "newPlayer", "playerMoved", "playerState", "playerNamed", "playerLook", "pickups", "removePlayer", "shot"]) {
             socket.on(event, (payload) => emit(event, payload));
         }
         socket.on("disconnect", () => emit("disconnect"));

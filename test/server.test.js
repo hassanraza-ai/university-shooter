@@ -174,6 +174,29 @@ test("four players share one session, and a bystander stays in sync", async () =
     }
 });
 
+test("a chosen look is broadcast to the other player", async () => {
+    const { server, io, room } = createGameServer();
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${server.address().port}`;
+    const clients = [];
+    try {
+        const first = await connect(url);
+        const second = await connect(url);
+        clients.push(first.socket, second.socket);
+        const seen = once(second.socket, "playerLook");
+        first.socket.emit("look", { skin: "#e0ac69", outfit: "#7b241c", weapon: "launcher" });
+        const message = await seen;
+        assert.equal(message.id, first.socket.id);
+        assert.equal(message.state.look.weapon, "launcher");
+        assert.equal(message.state.look.outfit, "#7b241c");
+        assert.equal(room.get(first.socket.id).look.skin, "#e0ac69");
+    } finally {
+        for (const socket of clients) socket.disconnect();
+        io.close();
+        await new Promise((resolve) => server.close(resolve));
+    }
+});
+
 test("peer mode introduces four browsers and does not keep the match", async () => {
     const { server, io, room } = createGameServer();
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

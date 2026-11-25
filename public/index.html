@@ -42,10 +42,24 @@
             <button id="touch-shoot" type="button">Shoot</button>
         </div>
     </div>
-    <form id="name-gate">
-        <label for="name-input">Name</label>
-        <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="Cadet">
-        <button type="submit">Set</button>
+    <form id="name-gate" onsubmit="event.preventDefault()">
+        <div class="gate-row">
+            <label for="name-input">Name</label>
+            <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="Cadet">
+        </div>
+        <fieldset class="swatches">
+            <legend>Skin</legend>
+            <div id="skin-choices"></div>
+        </fieldset>
+        <fieldset class="swatches">
+            <legend>Outfit</legend>
+            <div id="outfit-choices"></div>
+        </fieldset>
+        <fieldset class="swatches">
+            <legend>Weapon</legend>
+            <div id="weapon-choices"></div>
+        </fieldset>
+        <button type="submit">Join</button>
     </form>
     <script type="module" src="/game.js"></script>
 </body>

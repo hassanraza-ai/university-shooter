@@ -76,6 +76,48 @@ function inPlace(clip) {
     return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
+function makeWeapon(kind) {
+    const group = new THREE.Group();
+    const metal = new THREE.MeshStandardMaterial({ color: 0x2b3036, roughness: 0.32, metalness: 0.72 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6d4c32, roughness: 0.72, metalness: 0.02 });
+    const accent = new THREE.MeshStandardMaterial({
+        color: kind === "launcher" || kind === "heavy" ? 0x1565c0 : 0x8d6e63,
+        roughness: 0.4,
+        metalness: 0.25,
+        emissive: kind === "heavy" ? 0x0d47a1 : 0x000000,
+        emissiveIntensity: kind === "heavy" ? 0.35 : 0,
+    });
+    const barrelLength = kind === "carbine" ? 0.48 : kind === "launcher" || kind === "heavy" ? 0.62 : 0.78;
+    const barrelRadius = kind === "launcher" || kind === "heavy" ? 0.04 : 0.018;
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(barrelRadius, barrelRadius, barrelLength, 8), metal);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.03, -barrelLength / 2);
+    group.add(barrel);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, kind === "carbine" ? 0.2 : 0.26), kind === "rifle" ? metal : accent);
+    body.position.set(0, 0.01, -0.04);
+    group.add(body);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.12, 0.05), wood);
+    grip.position.set(0, -0.07, 0.02);
+    grip.rotation.x = 0.35;
+    group.add(grip);
+    if (kind === "rifle" || kind === "heavy") {
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.24), wood);
+        stock.position.set(0, 0, 0.18);
+        group.add(stock);
+    }
+    if (kind === "launcher" || kind === "heavy") {
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.07, 10), accent);
+        drum.rotation.z = Math.PI / 2;
+        drum.position.set(0, -0.02, -0.1);
+        group.add(drum);
+    }
+    group.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = true;
+    });
+    return group;
+}
+
 function makeHuman() {
     const root = new THREE.Group();
     const model = cloneSkinned(characterTemplate);
@@ -87,9 +129,41 @@ function makeHuman() {
         obj.castShadow = true;
         obj.receiveShadow = true;
         obj.frustumCulled = false;
-        if (!root.userData.body) root.userData.body = obj;
+        if (!root.userData.body && obj.material && String(obj.material.name || "").includes("Superhero")) {
+            root.userData.body = obj;
+        }
     });
+    if (!root.userData.body) {
+        model.traverse((obj) => {
+            if (!root.userData.body && obj.isMesh) root.userData.body = obj;
+        });
+    }
     root.add(model);
+    const shirt = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.42, 0.28),
+        new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.04 })
+    );
+    shirt.position.set(0, 0.28, 0.02);
+    shirt.castShadow = true;
+    root.add(shirt);
+    const weaponMount = new THREE.Group();
+    weaponMount.position.set(0.22, 0.12, -0.05);
+    root.add(weaponMount);
+    root.userData.applyLook = (look, heavy) => {
+        const skin = new THREE.Color((look && look.skin) || "#c68642");
+        const outfit = new THREE.Color((look && look.outfit) || "#1b4f72");
+        if (root.userData.body && root.userData.body.material) {
+            const material = root.userData.body.material;
+            if (material.color) material.color.copy(skin);
+        }
+        shirt.material.color.copy(outfit);
+        const kind = heavy ? "heavy" : (look && look.weapon) || "rifle";
+        if (root.userData.weaponKind !== kind) {
+            weaponMount.clear();
+            weaponMount.add(makeWeapon(kind));
+            root.userData.weaponKind = kind;
+        }
+    };
     const mixer = new THREE.AnimationMixer(model);
     const idleAction = mixer.clipAction(idleClip);
     const walkAction = mixer.clipAction(walkClip);

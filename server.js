@@ -69,6 +69,12 @@ export function createGameServer() {
             io.emit("playerNamed", { id: socket.id, state });
         });
 
+        socket.on("look", (look) => {
+            const state = room.setLook(socket.id, look);
+            if (!state) return;
+            io.emit("playerLook", { id: socket.id, state });
+        });
+
         socket.on("move", (data) => {
             const now = Date.now();
             const result = room.move(socket.id, data, now);

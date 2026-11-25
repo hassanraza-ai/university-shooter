@@ -3,6 +3,7 @@ import { aimDirection, resolveMove } from "/physics.js";
 import { radarPoint } from "/radar.js";
 import { createCourtyard } from "/scenery.js";
 import { createNet } from "/net.js";
+import { LOOK_CHOICES } from "/room.js";
 
 const world = await fetch("/world.json").then((response) => {
     if (!response.ok) throw new Error("Could not load world.json");
@@ -27,7 +28,13 @@ document.body.appendChild(renderer.domElement);
 
 const { makeAvatar, kitMeshes, composer, resizeComposer } = await createCourtyard({ scene, renderer, camera, world });
 
-const player = makeAvatar(0x43a047);
+const look = {
+    skin: LOOK_CHOICES.skin[1],
+    outfit: LOOK_CHOICES.outfit[0],
+    weapon: LOOK_CHOICES.weapon[0],
+};
+const player = makeAvatar();
+player.userData.applyLook(look, false);
 player.position.y = world.playerY;
 const muzzle = new THREE.Mesh(
     new THREE.SphereGeometry(0.16, 8, 8),
@@ -87,7 +94,8 @@ function updateHud() {
     healthFill.style.width = `${Math.max(0, Math.min(100, health))}%`;
     healthFill.style.background = health > 50 ? "#66bb6a" : health > 25 ? "#fdd835" : "#ef5350";
     scoreEl.textContent = `Score ${score} / ${world.scoreToWin}`;
-    weaponEl.textContent = heavyShots > 0 ? `Heavy ${heavyShots}` : "Blaster";
+    const weaponNames = { rifle: "Rifle", carbine: "Carbine", launcher: "Launcher" };
+    weaponEl.textContent = heavyShots > 0 ? `Heavy ${heavyShots}` : (weaponNames[look.weapon] || "Rifle");
     playersEl.textContent = `Players ${remotes.size + 1}`;
     renderBoard();
 }
@@ -162,6 +170,7 @@ function placeSelf(state, forcePosition) {
         if (!ready && Number.isFinite(state.yaw)) yaw = state.yaw;
     }
     if (selfId) remember(selfId, state);
+    player.userData.applyLook(state.look || look, (state.heavyShots || 0) > 0);
     ensureLabel(player, state.name);
     if (ready && health > previousHealth && distance < 1.25) tone(880, 0.12, "sine", 0.05);
     updateHud();
@@ -170,7 +179,7 @@ function placeSelf(state, forcePosition) {
 function upsertRemote(id, state) {
     let mesh = remotes.get(id);
     if (!mesh) {
-        mesh = makeAvatar(0xe53935);
+        mesh = makeAvatar();
         remotes.set(id, mesh);
         scene.add(mesh);
     }
@@ -182,6 +191,7 @@ function upsertRemote(id, state) {
         mesh.userData.seen = true;
     }
     ensureLabel(mesh, state.name);
+    mesh.userData.applyLook(state.look, (state.heavyShots || 0) > 0);
     remember(id, state);
     const previous = mesh.userData.health;
     mesh.userData.health = state.health;
@@ -256,6 +266,11 @@ net.on("currentPlayers", (players) => {
         if (id === selfId) placeSelf(state, true);
         else upsertRemote(id, state);
     }
+    if (!announced) {
+        announced = true;
+        net.send("look", { ...look });
+        if (pendingName) net.send("name", pendingName);
+    }
     ready = true;
     updateHud();
     const where = net.host ? " You are the host." : "";
@@ -276,11 +291,14 @@ net.on("playerState", (state) => {
     placeSelf(state, false);
 });
 
-net.on("playerNamed", (data) => {
+function applyIdentity(data) {
     if (!data || !data.state) return;
     if (data.id === selfId) placeSelf(data.state, false);
     else upsertRemote(data.id, data.state);
-});
+}
+
+net.on("playerNamed", applyIdentity);
+net.on("playerLook", applyIdentity);
 
 net.on("pickups", (list) => {
     for (const pickup of list || []) {
@@ -338,7 +356,49 @@ net.on("disconnect", () => {
     setStatus("Disconnected from the match.");
 });
 
-net.start();
+let announced = false;
+let pendingName = "";
+
+function choiceGroup(containerId, choices, field, paint) {
+    const container = document.getElementById(containerId);
+    choices.forEach((value, index) => {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = field;
+        input.value = value;
+        if (index === (field === "skin" ? 1 : 0)) input.checked = true;
+        input.addEventListener("change", () => {
+            look[field] = value;
+            player.userData.applyLook(look, false);
+        });
+        const mark = document.createElement("span");
+        paint(mark, value);
+        label.append(input, mark);
+        container.append(label);
+    });
+}
+
+choiceGroup("skin-choices", LOOK_CHOICES.skin, "skin", (mark, value) => {
+    mark.style.background = value;
+});
+choiceGroup("outfit-choices", LOOK_CHOICES.outfit, "outfit", (mark, value) => {
+    mark.style.background = value;
+});
+choiceGroup("weapon-choices", LOOK_CHOICES.weapon, "weapon", (mark, value) => {
+    mark.textContent = value;
+});
+
+const nameGate = document.getElementById("name-gate");
+nameGate.dataset.ready = "1";
+nameGate.addEventListener("submit", (event) => {
+    event.preventDefault();
+    ensureAudio();
+    pendingName = document.getElementById("name-input").value;
+    player.userData.applyLook(look, false);
+    nameGate.hidden = true;
+    net.start();
+});
 
 function fire() {
     if (!ready) return;
@@ -353,13 +413,6 @@ function fire() {
     }, 60);
     net.send("shoot", { yaw });
 }
-
-document.getElementById("name-gate").addEventListener("submit", (event) => {
-    event.preventDefault();
-    ensureAudio();
-    net.send("name", document.getElementById("name-input").value);
-    event.currentTarget.hidden = true;
-});
 
 const touch = { forward: 0, strafe: 0, turn: 0 };
 const stick = document.getElementById("stick");
