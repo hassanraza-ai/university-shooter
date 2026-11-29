@@ -17,6 +17,7 @@ import {
     setAudioLevel,
     startAmbient,
     startLobbyMusic,
+    stopAmbient,
     stopLobbyMusic,
 } from "/audio.js";
 
@@ -33,7 +34,8 @@ const statusEl = document.getElementById("status");
 const helpEl = document.getElementById("help");
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 200);
+// The campus model is nearly a kilometre across; the camera has to see it.
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2600);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(1);
@@ -41,7 +43,7 @@ renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
-const { makeAvatar, kitMeshes, composer, resizeComposer, setGraphics, setDaylight } = await createCourtyard({ scene, renderer, camera, world });
+const { makeAvatar, kitMeshes, composer, resizeComposer, setGraphics, setDaylight, updateShadowFocus } = await createCourtyard({ scene, renderer, camera, world });
 
 const look = {
     skin: LOOK_CHOICES.skin[1],
@@ -51,13 +53,6 @@ const look = {
 const player = makeAvatar();
 player.userData.applyLook(look, false);
 player.position.y = world.playerY;
-const muzzle = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xfff59d })
-);
-muzzle.position.set(0.22, 0.2, -0.55);
-muzzle.visible = false;
-player.add(muzzle);
 scene.add(player);
 
 const remotes = new Map();
@@ -206,13 +201,9 @@ function burst(origin, color, count) {
     sparks.push(decal);
 }
 
-function muzzleFlash() {
-    muzzle.visible = true;
-    muzzle.scale.setScalar(1);
+function muzzleFlash(heavy) {
     addShake(0.03);
-    setTimeout(() => {
-        muzzle.visible = false;
-    }, 50);
+    player.userData.triggerMuzzle?.(heavy);
 }
 
 function placeSelf(state, forcePosition) {
@@ -225,6 +216,8 @@ function placeSelf(state, forcePosition) {
     if (forcePosition || !ready || distance > 1.25) {
         player.position.set(state.x, world.playerY, state.z);
         if (!ready && Number.isFinite(state.yaw)) yaw = state.yaw;
+        // The rig is flipped pi inside, so facing yaw means rotation -yaw.
+        player.rotation.y = -yaw;
     }
     if (selfId) remember(selfId, state);
     player.userData.applyLook(state.look || look, (state.heavyShots || 0) > 0);
@@ -251,7 +244,7 @@ function upsertRemote(id, state) {
     mesh.userData.goal = { x: state.x, z: state.z, yaw: Number.isFinite(state.yaw) ? state.yaw : 0 };
     if (!mesh.userData.seen || distance > 1.25) {
         mesh.position.set(state.x, world.playerY, state.z);
-        mesh.rotation.y = state.yaw || 0;
+        mesh.rotation.y = -mesh.userData.goal.yaw;
         mesh.userData.seen = true;
     }
     ensureLabel(mesh, state.name);
@@ -292,12 +285,14 @@ function removeRemote(id) {
 }
 
 function addTracer(shot) {
-    const reach = shot.hitId ? Math.min(world.shotRange, 16) : 14;
-    const end = new THREE.Vector3(
-        shot.origin.x + shot.direction.x * reach,
-        shot.origin.y,
-        shot.origin.z + shot.direction.z * reach
-    );
+    const victim = shot.hitId ? (shot.players || {})[shot.hitId] : null;
+    const end = victim
+        ? new THREE.Vector3(victim.x, world.eyeY - 0.3, victim.z)
+        : new THREE.Vector3(
+            shot.origin.x + shot.direction.x * 14,
+            shot.origin.y,
+            shot.origin.z + shot.direction.z * 14
+        );
     const geometry = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z),
         end,
@@ -350,6 +345,11 @@ net.on("currentPlayers", (players) => {
 });
 
 net.on("phase", applyPhase);
+
+net.on("host", () => {
+    renderLobby();
+    if (matchPhase === "results") document.getElementById("results-rematch").hidden = !net.host;
+});
 
 net.on("newPlayer", (data) => {
     if (!data || data.id === selfId) return;
@@ -422,12 +422,18 @@ net.on("shot", (shot) => {
         }
     }
     const kind = shot.heavy ? "heavy" : (shot.players?.[shot.shooterId]?.look?.weapon || "rifle");
-    if (shot.shooterId !== selfId) playGun(kind);
-    const impact = new THREE.Vector3(
-        shot.origin.x + shot.direction.x * (shot.hitId ? 8 : 12),
-        shot.hitId ? 1.1 : 0.2,
-        shot.origin.z + shot.direction.z * (shot.hitId ? 8 : 12)
-    );
+    if (shot.shooterId !== selfId) {
+        playGun(kind);
+        remotes.get(shot.shooterId)?.userData.triggerMuzzle?.(Boolean(shot.heavy));
+    }
+    const victim = shot.hitId ? (shot.players || {})[shot.hitId] : null;
+    const impact = victim
+        ? new THREE.Vector3(victim.x, 1.1, victim.z)
+        : new THREE.Vector3(
+            shot.origin.x + shot.direction.x * 12,
+            0.2,
+            shot.origin.z + shot.direction.z * 12
+        );
     burst(impact, shot.heavy ? 0x42a5f5 : 0xffe082, shot.hitId ? 8 : 5);
     if (shot.hitId && shot.players) {
         const shooterName = shot.players[shot.shooterId]?.name || "Cadet";
@@ -587,9 +593,11 @@ function leaveMatch() {
     leaving = true;
     if (document.pointerLockElement) document.exitPointerLock();
     net.stop();
+    stopAmbient();
     for (const id of [...remotes.keys()]) removeRemote(id);
     roster.clear();
     ready = false;
+    selfReady = false;
     announced = false;
     showScreen("menu");
 }
@@ -720,7 +728,8 @@ stage.addEventListener("pointerdown", (event) => {
 });
 stage.addEventListener("pointermove", (event) => {
     if (dragX == null) return;
-    lobbyYaw += (event.clientX - dragX) * 0.01;
+    // -lobbyYaw drives the rig, so subtract to keep "drag right turns right".
+    lobbyYaw -= (event.clientX - dragX) * 0.01;
     dragX = event.clientX;
 });
 stage.addEventListener("pointerup", () => {
@@ -734,11 +743,7 @@ document.getElementById("pause-settings").addEventListener("click", () => {
 document.getElementById("pause-leave").addEventListener("click", leaveMatch);
 document.getElementById("results-rematch").addEventListener("click", () => net.send("rematch"));
 document.getElementById("results-menu").addEventListener("click", leaveMatch);
-document.getElementById("left-menu").addEventListener("click", () => {
-    leaving = true;
-    net.stop();
-    showScreen("menu");
-});
+document.getElementById("left-menu").addEventListener("click", leaveMatch);
 
 const settings = document.getElementById("settings");
 const qualityInput = document.getElementById("quality");
@@ -817,7 +822,7 @@ function fire() {
     ensureAudio();
     startAmbient(effectsLevel === "low");
     playGun(heavyShots > 0 ? "heavy" : look.weapon);
-    muzzleFlash();
+    muzzleFlash(heavyShots > 0);
     net.send("shoot", { yaw });
 }
 
@@ -872,8 +877,12 @@ document.addEventListener("keydown", (event) => {
         fire();
     }
     if (event.key === "Escape") {
-        if (matchPhase === "play") showScreen("pause");
-        else if (matchPhase === "pause") showScreen("play");
+        // Releasing pointer lock already pauses (and some browsers never deliver
+        // this keydown), so ignore the Escape that comes from an unlock.
+        if (performance.now() - lastUnlockAt > 250) {
+            if (matchPhase === "play") showScreen("pause");
+            else if (matchPhase === "pause") showScreen("play");
+        }
     }
     if (event.key.startsWith("Arrow")) event.preventDefault();
 });
@@ -894,11 +903,17 @@ document.addEventListener("mousemove", (event) => {
     yaw += event.movementX * 0.0025 * sensitivity;
 });
 
+let lastUnlockAt = 0;
 document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === renderer.domElement;
+    if (!locked) lastUnlockAt = performance.now();
     helpEl.textContent = locked
         ? "Mouse looks. WASD or arrows move. Space or click shoots. Esc frees the mouse. The corner map shows players and pickups."
         : "Click the courtyard to look around. WASD or arrows move. Q and E turn. Space or click shoots. The corner map shows players and pickups. Red boxes are medkits. The blue box is a heavy shot.";
+    // The Esc that releases the mouse does not reach this page as a keydown in
+    // Chrome, so pause on the release itself. Safe orderings: if the keydown
+    // lands first it has already paused; if it lands after, the guard skips it.
+    if (!locked && matchPhase === "play") showScreen("pause");
 });
 
 window.addEventListener("resize", () => {
@@ -1001,7 +1016,7 @@ function animate(now) {
             stepClock = 0.2;
         }
         player.position.y = world.playerY;
-        player.rotation.y = yaw;
+        player.rotation.y = -yaw;
 
         const packet = {
             x: player.position.x,
@@ -1021,15 +1036,16 @@ function animate(now) {
 
     const inLobby = matchPhase === "lobby";
     if (inLobby) {
+        const lobby = world.lobby || { x: 0, z: 0 };
         const members = [player, ...remotes.values()];
         members.forEach((mesh, index) => {
-            const x = (index - (members.length - 1) / 2) * 1.7;
-            mesh.position.set(x, world.playerY, 4);
-            mesh.rotation.y = mesh === player ? lobbyYaw : Math.PI;
+            const x = lobby.x + (index - (members.length - 1) / 2) * 1.7;
+            mesh.position.set(x, world.playerY, lobby.z);
+            mesh.rotation.y = mesh === player ? -lobbyYaw : Math.PI;
             mesh.userData.animate?.(dt, false);
         });
-        camera.position.set(0, 2.15, 8.4);
-        camera.lookAt(0, 1.15, 4);
+        camera.position.set(lobby.x, 2.15, lobby.z + 4.4);
+        camera.lookAt(lobby.x, 1.15, lobby.z);
     }
     const aim = aimDirection(yaw);
     const lookDistance = 16;
@@ -1061,7 +1077,7 @@ function animate(now) {
         mesh.position.x += (goal.x - mesh.position.x) * blend;
         mesh.position.z += (goal.z - mesh.position.z) * blend;
         mesh.position.y = world.playerY;
-        let yawGap = goal.yaw - mesh.rotation.y;
+        let yawGap = -goal.yaw - mesh.rotation.y;
         while (yawGap > Math.PI) yawGap -= Math.PI * 2;
         while (yawGap < -Math.PI) yawGap += Math.PI * 2;
         mesh.rotation.y += yawGap * blend;
@@ -1099,9 +1115,10 @@ function animate(now) {
         const count = document.getElementById("count-num");
         if (count) count.textContent = left > 0 ? String(left) : "Go";
     }
+    updateShadowFocus(player.position.x, player.position.z);
     if (net.host) net.advance(Date.now());
 
-    player.userData.animate?.(dt, bobbing);
+    if (!inLobby) player.userData.animate?.(dt, bobbing);
     composer.render();
 }
 

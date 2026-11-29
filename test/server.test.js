@@ -3,6 +3,15 @@ import http from "node:http";
 import test from "node:test";
 import { io as ioClient } from "socket.io-client";
 import { createGameServer } from "../server.js";
+import { loadWorld } from "../lib/world.js";
+import { aimDirection } from "../shared/physics.js";
+
+const world = loadWorld();
+// The generated duel pair: spawns[0] faces spawns[1] with clear line of sight.
+const pair = world.spawns[0];
+const mate = world.spawns[1];
+const aim = aimDirection(pair.yaw);
+const right = { x: Math.cos(pair.yaw), z: Math.sin(pair.yaw) };
 
 function once(socket, event) {
     return new Promise((resolve) => socket.once(event, resolve));
@@ -83,11 +92,11 @@ test("two browsers can see each other move, shoot, and leave", async () => {
         assert.ok(Math.abs(move.position.x - (start.x + 0.2)) < 0.05);
         assert.ok(Math.abs(move.position.yaw - 0.3) < 0.001);
 
-        room.place(first.socket.id, { x: 0, z: 0, yaw: 0 });
-        room.place(second.socket.id, { x: 0, z: -4, yaw: 0 });
+        room.place(first.socket.id, { x: pair.x, z: pair.z, yaw: pair.yaw });
+        room.place(second.socket.id, { x: mate.x, z: mate.z, yaw: mate.yaw });
         await openPlay(first.socket, room, clients);
         const shotPromise = once(second.socket, "shot");
-        first.socket.emit("shoot", { yaw: 0 });
+        first.socket.emit("shoot", { yaw: pair.yaw });
         const shot = await shotPromise;
         assert.equal(shot.shooterId, first.socket.id);
         assert.equal(shot.hitId, second.socket.id);
@@ -154,13 +163,19 @@ test("four players share one session, and a bystander stays in sync", async () =
             assert.equal(move.position.health, 100);
         }
 
-        room.place(ids[0], { x: 0, z: 0, yaw: 0 });
-        room.place(ids[1], { x: 0, z: -3, yaw: 0 });
-        room.place(ids[2], { x: 0, z: -7, yaw: 0 });
-        room.place(ids[3], { x: 5, z: 0, yaw: 0 });
+        const spots = {
+            a: { x: pair.x, z: pair.z },
+            b: { x: pair.x + aim.x * 3, z: pair.z + aim.z * 3 },
+            c: { x: pair.x + aim.x * 7, z: pair.z + aim.z * 7 },
+            d: { x: pair.x + right.x * 5, z: pair.z + right.z * 5 },
+        };
+        room.place(ids[0], { ...spots.a, yaw: pair.yaw });
+        room.place(ids[1], { ...spots.b, yaw: pair.yaw });
+        room.place(ids[2], { ...spots.c, yaw: pair.yaw });
+        room.place(ids[3], { ...spots.d, yaw: pair.yaw });
         await openPlay(clients[0], room, clients);
         const shots = clients.map((socket) => once(socket, "shot"));
-        clients[0].emit("shoot", { yaw: 0 });
+        clients[0].emit("shoot", { yaw: pair.yaw });
         const results = await Promise.all(shots);
         assert.equal(results.length, 4);
         for (const shot of results) {
@@ -168,8 +183,8 @@ test("four players share one session, and a bystander stays in sync", async () =
             assert.equal(shot.hitId, ids[1]);
             assert.equal(shot.players[ids[1]].health, 50);
             assert.equal(shot.players[ids[2]].health, 100);
-            assert.equal(shot.players[ids[2]].z, -7);
-            assert.equal(shot.players[ids[3]].x, 5);
+            assert.equal(shot.players[ids[2]].z, spots.c.z);
+            assert.equal(shot.players[ids[3]].x, spots.d.x);
             assert.equal(Object.keys(shot.players).length, 4);
         }
 

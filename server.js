@@ -62,6 +62,7 @@ export function createGameServer() {
         socket.emit("currentPlayers", room.snapshot());
         socket.emit("pickups", room.pickupSnapshot(Date.now()));
         socket.emit("phase", room.phaseInfo());
+        socket.emit("matchHost", { id: matchHostId });
         socket.broadcast.emit("newPlayer", {
             id: socket.id,
             position: room.get(socket.id),
@@ -116,6 +117,10 @@ export function createGameServer() {
             room.beginCountdown(Date.now(), delay);
             if (delay === 0) room.tick(Date.now());
             io.emit("phase", room.phaseInfo());
+            // The server is the authority here, so it — not a client — ends the countdown.
+            setTimeout(() => {
+                if (room.tick(Date.now())) io.emit("phase", room.phaseInfo());
+            }, delay + 40);
         });
 
         socket.on("rematch", () => {
@@ -137,6 +142,7 @@ export function createGameServer() {
             if (socket.id === matchHostId) {
                 const next = Object.keys(room.snapshot())[0];
                 matchHostId = next || null;
+                if (matchHostId) io.emit("matchHost", { id: matchHostId });
             }
             io.emit("removePlayer", socket.id);
         });

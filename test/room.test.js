@@ -5,8 +5,19 @@ import { loadWorld } from "../lib/world.js";
 import { aimDirection } from "../shared/physics.js";
 
 const world = loadWorld();
+// spawns[0]/spawns[1] are a generated duel pair with clear line of sight;
+// every test that places two shooters uses them instead of hardcoded points.
+const pair = world.spawns[0];
+const mate = world.spawns[1];
+const aim = aimDirection(pair.yaw);
+const right = { x: Math.cos(pair.yaw), z: Math.sin(pair.yaw) };
 
-test("join gives each player a distinct courtyard spawn facing inward", () => {
+function placePair(room) {
+    room.place("a", { x: pair.x, z: pair.z, yaw: pair.yaw });
+    room.place("b", { x: mate.x, z: mate.z, yaw: mate.yaw });
+}
+
+test("join gives each player a distinct campus spawn facing inward", () => {
     const room = createRoom(world);
     const first = room.join("a");
     const second = room.join("b");
@@ -15,8 +26,8 @@ test("join gives each player a distinct courtyard spawn facing inward", () => {
     assert.equal(room.snapshot().a.x, first.x);
     const firstAim = aimDirection(first.yaw);
     const secondAim = aimDirection(second.yaw);
-    assert.ok(firstAim.z < -0.9);
-    assert.ok(secondAim.z > 0.9);
+    assert.ok(firstAim.x * (second.x - first.x) + firstAim.z * (second.z - first.z) > 0.9);
+    assert.ok(secondAim.x * (first.x - second.x) + secondAim.z * (first.z - second.z) > 0.9);
 });
 
 test("leave removes the player", () => {
@@ -38,24 +49,23 @@ test("invalid moves are ignored", () => {
 test("a move cannot teleport across the courtyard", () => {
     const room = createRoom(world);
     room.join("a");
-    room.place("a", { x: 0, z: 0, yaw: 0 });
-    room.move("a", { x: 0.1, z: 0, yaw: 0 }, 1000);
-    const result = room.move("a", { x: 0, z: 20, yaw: 0 }, 1010);
+    room.place("a", { x: pair.x, z: pair.z, yaw: pair.yaw });
+    room.move("a", { x: pair.x + aim.x * 0.1, z: pair.z + aim.z * 0.1, yaw: pair.yaw }, 1000);
+    const result = room.move("a", { x: pair.x + aim.x * 20, z: pair.z + aim.z * 20, yaw: pair.yaw }, 1010);
     assert.ok(result.corrected);
-    assert.ok(result.state.z < 1);
+    assert.ok(Math.hypot(result.state.x - pair.x, result.state.z - pair.z) < 1);
 });
 
 test("a stale position after respawn stays on the spawn", () => {
     const room = createRoom(world);
     room.join("a");
     room.join("b");
-    room.place("a", { x: 0, z: 0, yaw: 0 });
-    room.place("b", { x: 0, z: -4, yaw: 0 });
-    room.shoot("a", { yaw: 0 }, 1000);
-    const kill = room.shoot("a", { yaw: 0 }, 2000);
+    placePair(room);
+    room.shoot("a", { yaw: pair.yaw }, 1000);
+    const kill = room.shoot("a", { yaw: pair.yaw }, 2000);
     const spawnX = kill.players.b.x;
     const spawnZ = kill.players.b.z;
-    const stale = room.move("b", { x: 0, z: -4, yaw: 1 }, 2200);
+    const stale = room.move("b", { x: mate.x, z: mate.z, yaw: 1 }, 2200);
     assert.equal(stale.corrected, true);
     assert.ok(Math.hypot(stale.state.x - spawnX, stale.state.z - spawnZ) < 0.2);
     assert.ok(Math.abs(stale.state.yaw - 1) < 0.001);
@@ -65,23 +75,22 @@ test("shots damage, then respawn the target and score the shooter", () => {
     const room = createRoom(world);
     room.join("a");
     room.join("b");
-    room.place("a", { x: 0, z: 0, yaw: 0 });
-    room.place("b", { x: 0, z: -4, yaw: 0 });
+    placePair(room);
 
-    const first = room.shoot("a", { yaw: 0 }, 1000);
+    const first = room.shoot("a", { yaw: pair.yaw }, 1000);
     assert.equal(first.rejected, false);
     assert.equal(first.hitId, "b");
     assert.equal(first.killed, false);
     assert.equal(first.players.b.health, 50);
 
-    const cooled = room.shoot("a", { yaw: 0 }, 1100);
+    const cooled = room.shoot("a", { yaw: pair.yaw }, 1100);
     assert.equal(cooled.rejected, true);
 
-    const second = room.shoot("a", { yaw: 0 }, 2000);
+    const second = room.shoot("a", { yaw: pair.yaw }, 2000);
     assert.equal(second.killed, true);
     assert.equal(second.players.a.score, 1);
     assert.equal(second.players.b.health, 100);
-    assert.ok(Math.hypot(second.players.b.x, second.players.b.z + 4) > 1);
+    assert.ok(Math.hypot(second.players.b.x - mate.x, second.players.b.z - mate.z) > 1);
 });
 
 test("names are trimmed and medkits heal once per cooldown", () => {
@@ -94,9 +103,8 @@ test("names are trimmed and medkits heal once per cooldown", () => {
     assert.equal(room.get("a").name, "Hassan");
     assert.equal(room.rename("a", "abcdefghijklmnopqrstuvwxyz").name.length, 16);
 
-    room.place("a", { x: 0, z: 0, yaw: 0 });
-    room.place("b", { x: 0, z: -4, yaw: 0 });
-    room.shoot("a", { yaw: 0 }, 1000);
+    placePair(room);
+    room.shoot("a", { yaw: pair.yaw }, 1000);
     const kit = world.pickups[0];
     room.place("b", { x: kit.x, z: kit.z, yaw: 0 });
     const healed = room.move("b", { x: kit.x, z: kit.z + 0.05, yaw: 0 }, 2000);
@@ -114,10 +122,9 @@ test("first to the winning score resets the match and names the winner", () => {
     const room = createRoom({ ...world, scoreToWin: 1 });
     room.join("a");
     room.join("b");
-    room.place("a", { x: 0, z: 0, yaw: 0 });
-    room.place("b", { x: 0, z: -4, yaw: 0 });
-    room.shoot("a", { yaw: 0 }, 1000);
-    const finish = room.shoot("a", { yaw: 0 }, 2000);
+    placePair(room);
+    room.shoot("a", { yaw: pair.yaw }, 1000);
+    const finish = room.shoot("a", { yaw: pair.yaw }, 2000);
     assert.equal(finish.killed, true);
     assert.equal(finish.winner.name, room.get("a").name);
     assert.equal(finish.winner.score, 1);
@@ -137,17 +144,17 @@ test("a heavy crate drops a full-health player in one shot, then runs out", () =
     assert.equal(picked.state.heavyShots, 3);
 
     for (let shotNumber = 0; shotNumber < 3; shotNumber += 1) {
-        room.place("a", { x: 0, z: 4, yaw: 0 });
-        room.place("b", { x: 0, z: 0, yaw: 0 });
-        const shot = room.shoot("a", { yaw: 0 }, 2000 + shotNumber * 1000);
+        room.place("a", { x: pair.x, z: pair.z, yaw: pair.yaw });
+        room.place("b", { x: mate.x, z: mate.z, yaw: mate.yaw });
+        const shot = room.shoot("a", { yaw: pair.yaw }, 2000 + shotNumber * 1000);
         assert.equal(shot.heavy, true);
         assert.equal(shot.killed, true);
         assert.equal(shot.players.a.heavyShots, 2 - shotNumber);
     }
 
-    room.place("a", { x: 0, z: 4, yaw: 0 });
-    room.place("b", { x: 0, z: 0, yaw: 0 });
-    const plain = room.shoot("a", { yaw: 0 }, 6000);
+    room.place("a", { x: pair.x, z: pair.z, yaw: pair.yaw });
+    room.place("b", { x: mate.x, z: mate.z, yaw: mate.yaw });
+    const plain = room.shoot("a", { yaw: pair.yaw }, 6000);
     assert.equal(plain.heavy, false);
     assert.equal(plain.killed, false);
     assert.equal(plain.players.b.health, 50);
@@ -195,27 +202,34 @@ test("a shot tags the nearest player and leaves the others where they are", () =
     room.join("b");
     room.join("c");
     room.join("d");
-    room.place("a", { x: 0, z: 0, yaw: 0 });
-    room.place("b", { x: 0, z: -3, yaw: 0 });
-    room.place("c", { x: 0, z: -7, yaw: 0 });
-    room.place("d", { x: 5, z: 0, yaw: 0 });
+    const spots = {
+        a: { x: pair.x, z: pair.z },
+        b: { x: pair.x + aim.x * 3, z: pair.z + aim.z * 3 },
+        c: { x: pair.x + aim.x * 7, z: pair.z + aim.z * 7 },
+        d: { x: pair.x + right.x * 5, z: pair.z + right.z * 5 },
+    };
+    room.place("a", { ...spots.a, yaw: pair.yaw });
+    room.place("b", { ...spots.b, yaw: pair.yaw });
+    room.place("c", { ...spots.c, yaw: pair.yaw });
+    room.place("d", { ...spots.d, yaw: pair.yaw });
 
-    const shot = room.shoot("a", { yaw: 0 }, 1000);
+    const shot = room.shoot("a", { yaw: pair.yaw }, 1000);
     assert.equal(shot.hitId, "b");
     assert.equal(shot.players.b.health, 50);
     assert.equal(shot.players.c.health, 100);
-    assert.equal(shot.players.c.z, -7);
+    assert.equal(shot.players.c.x, spots.c.x);
+    assert.equal(shot.players.c.z, spots.c.z);
     assert.equal(shot.players.d.health, 100);
-    assert.equal(shot.players.d.x, 5);
+    assert.equal(shot.players.d.x, spots.d.x);
 
-    const kill = room.shoot("a", { yaw: 0 }, 2000);
+    const kill = room.shoot("a", { yaw: pair.yaw }, 2000);
     assert.equal(kill.killed, true);
     assert.equal(kill.players.a.score, 1);
     assert.equal(kill.players.b.health, 100);
     assert.equal(kill.players.c.health, 100);
-    assert.equal(kill.players.c.z, -7);
-    assert.equal(kill.players.d.x, 5);
-    assert.ok(Math.hypot(kill.players.b.x, kill.players.b.z + 3) > 1);
+    assert.equal(kill.players.c.z, spots.c.z);
+    assert.equal(kill.players.d.x, spots.d.x);
+    assert.ok(Math.hypot(kill.players.b.x - spots.b.x, kill.players.b.z - spots.b.z) > 1);
 });
 
 test("the lobby blocks shots until the host starts", () => {
@@ -223,13 +237,12 @@ test("the lobby blocks shots until the host starts", () => {
     room.enterLobby();
     room.join("a");
     room.join("b");
-    room.place("a", { x: 0, z: 0, yaw: 0 });
-    room.place("b", { x: 0, z: -4, yaw: 0 });
-    assert.equal(room.shoot("a", { yaw: 0 }, 1000).rejected, true);
+    placePair(room);
+    assert.equal(room.shoot("a", { yaw: pair.yaw }, 1000).rejected, true);
     room.beginCountdown(1000, 0);
     assert.equal(room.tick(1000), true);
     assert.equal(room.phaseInfo().phase, "play");
-    assert.equal(room.shoot("a", { yaw: 0 }, 1000).hitId, "b");
+    assert.equal(room.shoot("a", { yaw: pair.yaw }, 1000).hitId, "b");
 });
 
 test("a look is stored and unknown values are replaced", () => {
@@ -250,9 +263,9 @@ test("a player behind the shooter is not hit", () => {
     const room = createRoom(world);
     room.join("a");
     room.join("b");
-    room.place("a", { x: 0, z: 0, yaw: 0 });
-    room.place("b", { x: 0, z: 4, yaw: 0 });
-    const shot = room.shoot("a", { yaw: 0 }, 1000);
+    room.place("a", { x: pair.x, z: pair.z, yaw: pair.yaw });
+    room.place("b", { x: pair.x - aim.x * 5, z: pair.z - aim.z * 5, yaw: mate.yaw });
+    const shot = room.shoot("a", { yaw: pair.yaw }, 1000);
     assert.equal(shot.hitId, null);
     assert.equal(shot.players.b.health, 100);
 });

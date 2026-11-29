@@ -22,6 +22,11 @@ const problems = [];
 const { server, io, room } = createGameServer();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const url = `http://127.0.0.1:${server.address().port}`;
+const world = await (await fetch(`${url}/world.json`)).json();
+// spawns[0]/spawns[1] are the generated duel pair with clear line of sight.
+const pairA = world.spawns[0];
+const pairB = world.spawns[1];
+const aimA = { x: Math.sin(pairA.yaw), z: -Math.cos(pairA.yaw) };
 
 const browser = await puppeteer.launch({
     executablePath: chromePath,
@@ -91,8 +96,8 @@ try {
     const poseD = await poseOf(pageD);
     assert(poseA.host && !poseB.host && !poseC.host && !poseD.host, "expected one host and three guests");
     assert(Object.keys(room.snapshot()).length === 0, "peer mode stored the match on the server");
-    assert(Math.abs(poseA.z - 6) < 0.2, `host did not spawn on the south point: ${poseA.z}`);
-    assert(Math.abs(poseB.z + 6) < 0.2, `second player did not spawn across the lane: ${poseB.z}`);
+    assert(Math.hypot(poseA.x - pairA.x, poseA.z - pairA.z) < 0.2, `host did not spawn on the duel point: ${poseA.x},${poseA.z}`);
+    assert(Math.hypot(poseB.x - pairB.x, poseB.z - pairB.z) < 0.2, `second player did not spawn on the duel point: ${poseB.x},${poseB.z}`);
     const separated = [poseA, poseB, poseC, poseD];
     for (let i = 0; i < separated.length; i += 1) {
         for (let j = i + 1; j < separated.length; j += 1) {
@@ -135,23 +140,30 @@ try {
     await pageA.keyboard.down("KeyW");
     await waitFor(async () => {
         const now = await poseOf(pageA);
-        return start.z - now.z > 0.6;
+        return Math.hypot(now.x - start.x, now.z - start.z) > 0.6;
     }, "player A to walk forward");
     await pageA.keyboard.up("KeyW");
     const walked = await poseOf(pageA);
-    assert(Math.abs(walked.x - start.x) < 1.5, `strafe while walking forward: ${walked.x}`);
+    const walkedX = walked.x - start.x;
+    const walkedZ = walked.z - start.z;
+    const walkedAlong = walkedX * aimA.x + walkedZ * aimA.z;
+    const walkedAcross = Math.abs(walkedX * aimA.z - walkedZ * aimA.x);
+    assert(walkedAlong > 0.6 && walkedAcross < 0.5, `strayed from the spawn lane: ${walkedX},${walkedZ}`);
 
     await pageB.bringToFront();
     await waitFor(async () => {
         const pose = await poseOf(pageB);
         const remote = pose.remotes.find((item) => item.id === start.id);
-        return remote && start.z - remote.z > 0.4;
+        return remote && Math.hypot(remote.x - start.x, remote.z - start.z) > 0.4;
     }, "player B to see A move", 15000);
     await pageA.bringToFront();
     await playerCount(pageB, 4);
 
     await pageA.keyboard.down("KeyS");
-    await waitFor(async () => (await poseOf(pageA)).z > walked.z + 0.4, "player A to walk back toward the spawn line");
+    await waitFor(async () => {
+        const pose = await poseOf(pageA);
+        return Math.hypot(pose.x - walked.x, pose.z - walked.z) > 0.4;
+    }, "player A to walk back toward the spawn line");
     await pageA.keyboard.up("KeyS");
 
     await pageA.keyboard.press("Space");

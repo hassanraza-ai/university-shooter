@@ -4,6 +4,7 @@ let volume = 0.7;
 let muted = false;
 let noiseBuffer = null;
 let wind = null;
+let chirpTimer = null;
 
 function context() {
     const Context = window.AudioContext || window.webkitAudioContext;
@@ -173,11 +174,26 @@ export function startAmbient(quiet) {
     if (quiet) return;
     const chirp = () => {
         if (!ctx || muted) {
-            setTimeout(chirp, 6000);
+            chirpTimer = setTimeout(chirp, 6000);
             return;
         }
         beep(1400 + Math.random() * 600, 0.12, 0.012, "sine");
-        setTimeout(chirp, 5000 + Math.random() * 7000);
+        chirpTimer = setTimeout(chirp, 5000 + Math.random() * 7000);
     };
-    setTimeout(chirp, 2500);
+    chirpTimer = setTimeout(chirp, 2500);
+}
+
+export function stopAmbient() {
+    if (wind) {
+        try {
+            wind.stop();
+        } catch {
+            // already stopped
+        }
+        wind = null;
+    }
+    if (chirpTimer) {
+        clearTimeout(chirpTimer);
+        chirpTimer = null;
+    }
 }

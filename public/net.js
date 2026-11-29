@@ -210,6 +210,10 @@ export function createNet({ mode, world }) {
             emit("self", selfId);
         });
         socket.on("probe", (sent) => emit("pong", Date.now() - Number(sent)));
+        socket.on("matchHost", ({ id } = {}) => {
+            isHost = id === selfId;
+            emit("host", isHost);
+        });
         for (const event of ["currentPlayers", "newPlayer", "playerMoved", "playerState", "playerNamed", "playerLook", "playerReady", "pickups", "removePlayer", "shot", "phase", "rules", "chat"]) {
             socket.on(event, (payload) => emit(event, payload));
         }

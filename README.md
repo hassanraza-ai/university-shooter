@@ -1,6 +1,6 @@
 # University Shooter
 
-A small multiplayer prototype. Players share a courtyard modeled on University of Swabi (Anbar, Khyber Pakhtunkhwa) and tag each other. The first version was one commit on 7 April 2025. It did not boot.
+A small multiplayer prototype. Players share a real-scale 3D model of the university campus and tag each other. The first version was one commit on 7 April 2025. It did not boot.
 
 ## Run
 
@@ -22,32 +22,19 @@ Open http://localhost:3000. Choose Play, set your look, and wait in the lobby. T
 | Name | Type a name and press Set. It shows above your head and on the scoreboard. |
 | Touch | On a phone, or a window narrower than 800px, use the stick, the turn buttons, and Shoot. |
 
-Health is 100. A hit does 50. At 0 you respawn on a courtyard spawn and the shooter scores a point. First to 5 wins the match, then scores reset and everyone respawns. The score reads against that 5, and a short feed lists hits and tags. The corner map shows you, other players, buildings, and pickups.
+Health is 100. A hit does 50. At 0 you respawn on a campus spawn and the shooter scores a point. First to 5 wins the match, then scores reset and everyone respawns. The score reads against that 5, and a short feed lists hits and tags. The corner map shows you, other players, buildings, and pickups.
 
-The compound follows University of Swabi's published campus program: an administration block on the north side of the lawn, an academic block, an examination block, a hostel, and a boundary fence, with open lawns between them. Official pages name those blocks and a green campus at Anbar, about 2.5 km from the Swabi motorway interchange, but no measured drawing or usable facade photograph was available, so the buildings use the usual form of a Pakistani public university: cream concrete and brick, a columned porch on the main entrance, rows of windows, and a flat roof with a parapet. Sources: [University of Swabi](https://www.uoswabi.edu.pk/), the [campus gallery](https://www.uoswabi.edu.pk/gallery), and the annual reports [2013–14](http://www.uoswabi.edu.pk/data/downloads/212.pdf) and [2014–15](https://www.uoswabi.edu.pk/data/downloads/213.pdf).
+Spawns cluster around the central lawns and courts so matches keep a courtyard-like pace, while the arena spans the whole campus for anyone who wants to roam out to the gates, the field, or the back lawn.
 
-Benches and street lamps sit on the paths. The oaks are a scanned quiver tree, the boundary is a chain-link fence, and a few grass clumps sit out by that fence. Players are a rigged Quaternius character with idle and walk clips. Lighting is an HDRI sky, a warm sun, soft shadows, ACES tone mapping, SSAO, a little bloom, and light fog.
+The world is a real-scale 3D model of the campus (`assets/campus_real.blend`, exported to `public/assets/campus.glb` with `assets/export_glb.py`). Movement, shots, spawns, and pickups are decided against the model: `node scripts/build-world.mjs` reads the GLB, turns solid geometry into collision boxes, samples open ground for the spawn ring and pickups, and writes `shared/world.json`. Re-run it after any re-export of the model. Players are a rigged Quaternius character with idle and walk clips. Lighting is an HDRI sky, a warm sun whose shadow box follows you across campus, ACES tone mapping, SSAO, a little bloom, and light fog.
 
 ## Visual assets
 
-All downloaded files are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) from [Poly Haven](https://polyhaven.com).
-
-| Asset | Author |
-| --- | --- |
-| leafy_grass, concrete_pavement | Charlotte Baglioni |
-| red_brick | Rob Tuytel |
-| plastered_wall, clay_roof_tiles | Amal Kumar |
-| rough_concrete | Dimitrios Savva |
-| kloofendal_48d_partly_cloudy_puresky | Greg Zaal, sky edits by Jarod Guest |
-| quiver_tree_02 | Dario Barresi, Rico Cilliers |
-| modular_chainlink_fence | James Ray Cock, wire material by Amal Kumar |
-| grass_bermuda_01 | Rico Cilliers |
-| painted_wooden_bench | Kirill Sannikov |
-| street_lamp_01 | Josh Dean |
+The campus model is the author's own. Two downloaded files are still loaded and are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) from [Poly Haven](https://polyhaven.com): the [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) HDRI by Greg Zaal (sky edits by Jarod Guest) and, unused since the model moved in, a set of textures and props that remain in `public/assets` for reuse.
 
 The player mesh is Quaternius's Superhero Male from Universal Base Characters, CC0. Idle and walk clips are from Quaternius's Universal Animation Library, also CC0. Both were mirrored unchanged from the author's packs.
 
-Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. The blue box is a heavy shot: the next three hits do 100 damage, then it returns to the blaster. Dying, or winning the match, drops it. Shots do not pass through buildings or hedges. The host window decides hits, medkits, names, and movement limits. In `?mode=server`, the Node process does that instead. A move that jumps across the courtyard is dropped, and a position sent from where you died is ignored for half a second after you respawn. The crosshair dims while the shot is cooling, flashes when a tag lands, and the screen edges redden when you are hit.
+Red boxes are medkits: they restore 40 health and then disappear for 12 seconds. The blue box is a heavy shot: the next three hits do 100 damage, then it returns to the blaster. Dying, or winning the match, drops it. Shots do not pass through buildings or parked cars. The host window decides hits, medkits, names, and movement limits. In `?mode=server`, the Node process does that instead. A move that jumps across campus is dropped, and a position sent from where you died is ignored for half a second after you respawn. The crosshair dims while the shot is cooling, flashes when a tag lands, and the screen edges redden when you are hit.
 
 `PORT` overrides the default port 3000.
 
@@ -67,10 +54,11 @@ npm run test:browser
 - `server.js` serves the page, Three.js from `node_modules`, and the shared world files.
 - `lib/room.js` is the match: who is connected, where they are, and whether a shot landed.
 - `shared/physics.js` is the movement and hit math. The browser and the server both load it.
-- `shared/world.json` is the courtyard: arena, buildings, trees, medkits, spawns, speeds.
+- `shared/world.json` is the campus: arena, collision boxes, medkits, spawns, speeds. Generated — run `node scripts/build-world.mjs` after re-exporting `public/assets/campus.glb`.
 - `public/game.js` is the Three.js client.
+- `public/scenery.js` loads the campus model, the HDRI sky, and the postprocessing stack.
 
-There is no account system, no persistence, and no campus model. Buildings are boxes.
+There is no account system and no persistence. Collision boxes are rectangles.
 
 ## What was broken in the launch commit
 

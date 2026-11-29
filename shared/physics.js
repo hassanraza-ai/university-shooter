@@ -15,10 +15,12 @@ export function collides(world, x, z) {
 }
 
 function resolveStep(world, x, z, dx, dz) {
-    const min = world.arena.min + world.playerRadius;
-    const max = world.arena.max - world.playerRadius;
-    const nextX = clamp(x + dx, min, max);
-    const nextZ = clamp(z + dz, min, max);
+    const minX = world.arena.minX + world.playerRadius;
+    const maxX = world.arena.maxX - world.playerRadius;
+    const minZ = world.arena.minZ + world.playerRadius;
+    const maxZ = world.arena.maxZ - world.playerRadius;
+    const nextX = clamp(x + dx, minX, maxX);
+    const nextZ = clamp(z + dz, minZ, maxZ);
     if (!collides(world, nextX, nextZ)) return { x: nextX, z: nextZ };
     if (!collides(world, nextX, z)) return { x: nextX, z };
     if (!collides(world, x, nextZ)) return { x, z: nextZ };

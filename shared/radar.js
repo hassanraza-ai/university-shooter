@@ -1,7 +1,8 @@
 export function radarPoint(x, z, arena, size) {
-    const span = arena.max - arena.min;
+    const spanX = arena.maxX - arena.minX;
+    const spanZ = arena.maxZ - arena.minZ;
     return {
-        x: ((x - arena.min) / span) * size,
-        y: ((z - arena.min) / span) * size,
+        x: ((x - arena.minX) / spanX) * size,
+        y: ((z - arena.minZ) / spanZ) * size,
     };
 }

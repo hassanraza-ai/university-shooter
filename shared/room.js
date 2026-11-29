@@ -79,7 +79,11 @@ export function createRoom(world) {
             x: spawn.x,
             y: world.playerY,
             z: spawn.z,
-            yaw: Math.atan2(-spawn.x, spawn.z),
+            // Generated spawn pairs carry a yaw (facing each other); the rest
+            // face the arena center.
+            yaw: spawn.yaw !== undefined
+                ? spawn.yaw
+                : Math.atan2((world.arena.minX + world.arena.maxX) / 2 - spawn.x, spawn.z - (world.arena.minZ + world.arena.maxZ) / 2),
             health: world.maxHealth,
             score: 0,
             name: `Cadet ${String(id).slice(-4)}`,
@@ -257,7 +261,7 @@ export function createRoom(world) {
     function beginCountdown(now, delay) {
         if (phase !== "lobby" && phase !== "results") return null;
         const wait = Math.max(0, Number(delay) || 0);
-        phase = wait === 0 ? "countdown" : "countdown";
+        phase = "countdown";
         countdownEnds = now + wait;
         return phaseInfo();
     }
