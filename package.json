@@ -10,7 +10,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Multiplayer courtyard prototype. Walk a block campus and tag other players.",
   "engines": {
     "node": ">=20"
