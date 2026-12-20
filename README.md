@@ -18,4 +18,4 @@ A browser-based multiplayer prototype built with Three.js, Node.js, Express, and
 | Character mesh | Superhero Male from Quaternius’s Universal Base Characters, CC0. |
 | Idle and walk animations | Quaternius’s Universal Animation Library, CC0. |
 
-The asset credits above apply to those assets only. This repository is licensed under the MIT + NO CLAUDE License (MITNC-1.0) (LicenseRef-MITNC-1.0). See [`LICENSE`](LICENSE). Review the applicable terms before reusing code or artwork.
+The asset credits above apply to those assets only. This repository is licensed under ISC + NO CLAUDE (see [`LICENSE`](LICENSE)). Review the applicable terms before reusing code or artwork.
